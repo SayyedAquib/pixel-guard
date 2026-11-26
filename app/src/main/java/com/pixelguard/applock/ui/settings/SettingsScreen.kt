@@ -9,9 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
@@ -39,11 +37,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.annotation.DrawableRes
 import com.pixelguard.applock.ui.theme.PixelExpressiveShapes
 import com.pixelguard.applock.ui.theme.PixelGuardIcons
@@ -67,14 +67,17 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumFlexibleTopAppBar
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -268,8 +271,7 @@ fun SettingsScreen(
                             ) {
                                 Text(
                                     text = "Active",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.labelSmallEmphasized,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
@@ -306,8 +308,7 @@ fun SettingsScreen(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "Turn On Recommended Protections",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp
+                                    style = MaterialTheme.typography.labelMediumEmphasized
                                 )
                             }
                         }
@@ -591,7 +592,16 @@ fun SettingsScreen(
                         }
                         Switch(
                             checked = prefs.isNightLockdownPinOnly,
-                            onCheckedChange = { viewModel.updatePreferences(prefs.copy(isNightLockdownPinOnly = it)) }
+                            onCheckedChange = { viewModel.updatePreferences(prefs.copy(isNightLockdownPinOnly = it)) },
+                            thumbContent = if (prefs.isNightLockdownPinOnly) {
+                                {
+                                    Icon(
+                                        painter = PixelGuardIcons.Outlined.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(SwitchDefaults.IconSize)
+                                    )
+                                }
+                            } else null
                         )
                     }
                 }
@@ -786,7 +796,7 @@ fun SettingsScreen(
             title = {
                 Text(
                     text = stringResource(R.string.settings_diagnostic_export_title),
-                    style = MaterialTheme.typography.titleLarge
+                    style = MaterialTheme.typography.titleLargeEmphasized
                 )
             },
             text = {
@@ -805,6 +815,7 @@ fun SettingsScreen(
                         },
                         label = { Text("16-Character Recovery Key") },
                         placeholder = { Text("XXXX-XXXX-XXXX-XXXX") },
+                        shape = MaterialTheme.shapes.medium,
                         singleLine = true,
                         isError = diagnosticExportError != null,
                         supportingText = {
@@ -847,6 +858,7 @@ fun SettingsScreen(
                             } catch (_: Exception) {}
                         }
                     },
+                    shapes = ButtonDefaults.shapes(),
                     enabled = !isExportingDiagnostic && diagnosticRecoveryInput.isNotBlank()
                 ) {
                     Text("Export & Share")
@@ -858,7 +870,8 @@ fun SettingsScreen(
                         showDiagnosticExportDialog = false
                         diagnosticRecoveryInput = ""
                         diagnosticExportError = null
-                    }
+                    },
+                    shapes = ButtonDefaults.shapes()
                 ) {
                     Text(stringResource(R.string.common_cancel))
                 }
@@ -875,11 +888,21 @@ fun ChangePinSheetContent(
     onVerifyCurrentPin: (suspend (String) -> Boolean)? = null,
     isWeakPin: (String) -> Boolean = { com.pixelguard.applock.data.local.CryptoManager.isWeakPin(it) }
 ) {
-    var currentPin by remember { mutableStateOf("") }
-    var newPin by remember { mutableStateOf("") }
-    var confirmPin by remember { mutableStateOf("") }
+    val currentPinState = rememberTextFieldState()
+    val newPinState = rememberTextFieldState()
+    val confirmPinState = rememberTextFieldState()
+    val currentPin = currentPinState.text.toString()
+    val newPin = newPinState.text.toString()
+    val confirmPin = confirmPinState.text.toString()
     var isCurrentPinVerified by remember { mutableStateOf(onVerifyCurrentPin == null) }
     var error by remember { mutableStateOf<String?>(null) }
+    val digitsOnlySixPin = remember {
+        InputTransformation {
+            if (length > 6 || (0 until length).any { !charAt(it).isDigit() }) {
+                revertAllChanges()
+            }
+        }
+    }
     val scope = rememberCoroutineScope()
     val pinStepProgress by animateFloatAsState(
         targetValue = if (!isCurrentPinVerified) 0.5f else 1.0f,
@@ -927,33 +950,42 @@ fun ChangePinSheetContent(
         }
 
         if (!isCurrentPinVerified) {
-            OutlinedTextField(
-                value = currentPin,
-                onValueChange = { if (it.length <= 6 && it.all { ch -> ch.isDigit() }) currentPin = it },
+            OutlinedSecureTextField(
+                state = currentPinState,
                 label = { Text("Current 6-Digit Passcode") },
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                singleLine = true,
+                inputTransformation = digitsOnlySixPin,
+                textObfuscationMode = TextObfuscationMode.Hidden,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.NumberPassword,
+                    imeAction = ImeAction.Done
+                ),
+                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth()
             )
         } else {
-            OutlinedTextField(
-                value = newPin,
-                onValueChange = { if (it.length <= 6 && it.all { ch -> ch.isDigit() }) newPin = it },
+            OutlinedSecureTextField(
+                state = newPinState,
                 label = { Text("New 6-Digit Passcode") },
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                singleLine = true,
+                inputTransformation = digitsOnlySixPin,
+                textObfuscationMode = TextObfuscationMode.Hidden,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.NumberPassword,
+                    imeAction = ImeAction.Next
+                ),
+                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth()
             )
 
-            OutlinedTextField(
-                value = confirmPin,
-                onValueChange = { if (it.length <= 6 && it.all { ch -> ch.isDigit() }) confirmPin = it },
+            OutlinedSecureTextField(
+                state = confirmPinState,
                 label = { Text("Confirm Passcode") },
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                singleLine = true,
+                inputTransformation = digitsOnlySixPin,
+                textObfuscationMode = TextObfuscationMode.Hidden,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.NumberPassword,
+                    imeAction = ImeAction.Done
+                ),
+                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -1365,12 +1397,17 @@ private fun HourPresetButtonGroup(
                             .animateWidth(interactionSource),
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
                     ) {
-                        Text(label, fontSize = 11.sp, maxLines = 1)
+                        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     }
                 },
                 menuContent = { state ->
                     androidx.compose.material3.DropdownMenuItem(
                         text = { Text(label) },
+                        shape = when (idx) {
+                            0 -> MenuDefaults.leadingItemShape
+                            options.lastIndex -> MenuDefaults.trailingItemShape
+                            else -> MenuDefaults.middleItemShape
+                        },
                         onClick = {
                             state.dismiss()
                             onSelectHour(h)
@@ -1534,6 +1571,7 @@ fun SecurityPrivacyFaqCard() {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun FaqAccordionItem(
     question: String,
@@ -1543,10 +1581,7 @@ fun FaqAccordionItem(
 ) {
     val chevronRotation by animateFloatAsState(
         targetValue = if (isExpanded) 180f else 0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "faq_chevron"
     )
 
@@ -1562,8 +1597,7 @@ fun FaqAccordionItem(
         ) {
             Text(
                 text = question,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.bodyMediumEmphasized,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f)
             )
@@ -1581,16 +1615,10 @@ fun FaqAccordionItem(
         AnimatedVisibility(
             visible = isExpanded,
             enter = expandVertically(
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioLowBouncy,
-                    stiffness = Spring.StiffnessMediumLow
-                )
+                animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()
             ),
             exit = shrinkVertically(
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMedium
-                )
+                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()
             )
         ) {
             Text(
@@ -1717,7 +1745,19 @@ fun SettingsSwitchRow(
             )
         }
         Spacer(modifier = Modifier.width(8.dp))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            thumbContent = if (checked) {
+                {
+                    Icon(
+                        painter = PixelGuardIcons.Outlined.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(SwitchDefaults.IconSize)
+                    )
+                }
+            } else null
+        )
     }
 }
 
@@ -1761,14 +1801,13 @@ fun SettingsActionRow(
                     Spacer(modifier = Modifier.width(8.dp))
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(MaterialTheme.shapes.extraSmall)
                             .background(MaterialTheme.colorScheme.error.copy(alpha = 0.15f))
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Text(
                             text = badgeText,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.labelSmallEmphasized,
                             color = MaterialTheme.colorScheme.error
                         )
                     }

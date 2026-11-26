@@ -6,13 +6,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Image
@@ -38,11 +36,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.pixelguard.applock.ui.theme.PixelExpressiveShapes
 import com.pixelguard.applock.ui.theme.PixelGuardIcons
 import com.pixelguard.applock.ui.theme.PixelGuardShapes
 import com.pixelguard.applock.ui.theme.Typography
+import com.pixelguard.applock.ui.theme.semanticColors
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -289,7 +287,7 @@ fun LockOverlayScreen(
                                 }
                             )
                         },
-                    shape = RoundedCornerShape(28.dp),
+                    shape = MaterialTheme.shapes.extraLarge,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                 ) {
                     Column(
@@ -306,8 +304,7 @@ fun LockOverlayScreen(
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
                                 text = stringResource(R.string.lock_decoy_keeps_stopping, targetAppName),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                                style = MaterialTheme.typography.titleMediumEmphasized
                             )
                         }
 
@@ -325,14 +322,21 @@ fun LockOverlayScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.End
                         ) {
-                            TextButton(onClick = onExitToHome) {
+                            TextButton(
+                                onClick = onExitToHome,
+                                shapes = ButtonDefaults.shapes()
+                            ) {
                                 Text(text = stringResource(R.string.lock_decoy_send_feedback))
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             Button(
-                                onClick = onExitToHome
+                                onClick = onExitToHome,
+                                shapes = ButtonDefaults.shapes()
                             ) {
-                                Text(text = stringResource(R.string.lock_decoy_close_app), fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = stringResource(R.string.lock_decoy_close_app),
+                                    style = MaterialTheme.typography.labelLargeEmphasized
+                                )
                             }
                         }
                     }
@@ -357,6 +361,8 @@ fun LockOverlayScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.padding(top = 16.dp)
                 ) {
+                    val successColor = MaterialTheme.semanticColors.success
+                    val auraColor = if (isUnlocked) successColor else brandColor
                     // Dynamic Ambient Aura with Radial Glow & Pulse
                     Box(contentAlignment = Alignment.Center) {
                         // Ambient Radial Glow
@@ -366,8 +372,8 @@ fun LockOverlayScreen(
                                 .background(
                                     Brush.radialGradient(
                                         colors = listOf(
-                                            (if (isUnlocked) Color(0xFF34A853) else brandColor).copy(alpha = 0.40f * pulseAlpha),
-                                            (if (isUnlocked) Color(0xFF34A853) else brandColor).copy(alpha = 0.12f * pulseAlpha),
+                                            auraColor.copy(alpha = 0.40f * pulseAlpha),
+                                            auraColor.copy(alpha = 0.12f * pulseAlpha),
                                             Color.Transparent
                                         ),
                                         radius = 200f
@@ -382,20 +388,20 @@ fun LockOverlayScreen(
                                 modifier = Modifier
                                     .size((92 * pulseScale).dp)
                                     .clip(CircleShape)
-                                    .background((if (isUnlocked) Color(0xFF34A853) else brandColor).copy(alpha = pulseAlpha * 0.24f))
+                                    .background(auraColor.copy(alpha = pulseAlpha * 0.24f))
                             )
                             // Inner glowing ring
                             Box(
                                 modifier = Modifier
                                     .size((80 * pulseScale).dp)
                                     .clip(CircleShape)
-                                    .background((if (isUnlocked) Color(0xFF34A853) else brandColor).copy(alpha = pulseAlpha * 0.38f))
+                                    .background(auraColor.copy(alpha = pulseAlpha * 0.38f))
                             )
                         }
 
                         val unlockBurstScale by animateFloatAsState(
                             targetValue = if (isUnlocked) 1.25f else 1.0f,
-                            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+                            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
                             label = "unlock_burst_scale"
                         )
 
@@ -411,14 +417,14 @@ fun LockOverlayScreen(
                                     if (isUnlocked) PixelExpressiveShapes.shieldSoftBurstShape()
                                     else PixelExpressiveShapes.securityCrestShape()
                                 )
-                                .background((if (isUnlocked) Color(0xFF34A853) else brandColor).copy(alpha = if (isUnlocked) 0.35f else 0.22f)),
+                                .background((if (isUnlocked) successColor else brandColor).copy(alpha = if (isUnlocked) 0.35f else 0.22f)),
                             contentAlignment = Alignment.Center
                         ) {
                             if (isUnlocked) {
                                 Icon(
                                     painter = PixelGuardIcons.Outlined.Check,
                                     contentDescription = "Unlocked",
-                                    tint = Color(0xFF34A853),
+                                    tint = successColor,
                                     modifier = Modifier.size(38.dp)
                                 )
                             } else if (targetIconBitmap != null || targetIcon != null) {
@@ -435,7 +441,7 @@ fun LockOverlayScreen(
                                         contentDescription = targetAppName,
                                         modifier = Modifier
                                             .size(42.dp)
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .clip(MaterialTheme.shapes.small)
                                     )
                                 } else {
                                     Icon(
@@ -529,7 +535,7 @@ fun LockOverlayScreen(
                             Row(
                                 modifier = Modifier
                                     .padding(bottom = 12.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(MaterialTheme.shapes.small)
                                     .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f))
                                     .padding(horizontal = 12.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -544,9 +550,8 @@ fun LockOverlayScreen(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = stringResource(R.string.lock_attempts_warning, attemptsUntilLockout, 30),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.error,
-                                    fontWeight = FontWeight.SemiBold
+                                    style = MaterialTheme.typography.labelMediumEmphasized,
+                                    color = MaterialTheme.colorScheme.error
                                 )
                             }
                         }
@@ -566,10 +571,7 @@ fun LockOverlayScreen(
                                 val dotScale by animateFloatAsState(
                                     targetValue = if (isFilled) 1.25f else 1.0f,
                                     animationSpec = if (isAnimationsEnabled) {
-                                        spring(
-                                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                                            stiffness = Spring.StiffnessLow
-                                        )
+                                        MaterialTheme.motionScheme.defaultSpatialSpec()
                                     } else {
                                         snap()
                                     },
@@ -577,7 +579,7 @@ fun LockOverlayScreen(
                                 )
                                 val rippleScale by animateFloatAsState(
                                     targetValue = if (isFilled) 1.6f else 1.0f,
-                                    animationSpec = if (isAnimationsEnabled) spring(stiffness = Spring.StiffnessLow) else snap(),
+                                    animationSpec = if (isAnimationsEnabled) MaterialTheme.motionScheme.slowSpatialSpec() else snap(),
                                     label = "pin_dot_ripple_$index"
                                 )
 
@@ -656,7 +658,7 @@ fun LockOverlayScreen(
                                         val isBioPressed by bioInteraction.collectIsPressedAsState()
                                         val bioScale by animateFloatAsState(
                                             targetValue = if (isBioPressed && isAnimationsEnabled) 0.88f else 1.0f,
-                                            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                                            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
                                             label = "bio_scale"
                                         )
 
@@ -703,7 +705,7 @@ fun LockOverlayScreen(
                                         val isDelPressed by delInteraction.collectIsPressedAsState()
                                         val delScale by animateFloatAsState(
                                             targetValue = if (isDelPressed && isAnimationsEnabled) 0.88f else 1.0f,
-                                            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                                            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
                                             label = "del_scale"
                                         )
 
@@ -752,7 +754,7 @@ fun LockOverlayScreen(
                                         val isDigitPressed by digitInteraction.collectIsPressedAsState()
                                         val digitScale by animateFloatAsState(
                                             targetValue = if (isDigitPressed && isAnimationsEnabled) 0.88f else 1.0f,
-                                            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                                            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
                                             label = "digit_scale_$item"
                                         )
 

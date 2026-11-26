@@ -1,7 +1,7 @@
 # Project Memory
 
 ## Current Status
-- **App Status**: Fully functional, upgraded to **Compose Material 3 `1.5.0`** (`composeBom = "2026.11.01"`, `AGP 9.5.3`, `Kotlin 2.3.20`, `Gradle 9.6.0`, `compileSdk 37.1`), compiling cleanly with `lintDebug` (0 errors) and deployed (`app-release.apk`, 5.64 MB) on connected **Google Pixel 9** (`53201VDAQ00067`, Android 17).
+- **App Status**: Fully functional, upgraded to **Compose Material 3 `1.5.0`** (`composeBom = "2026.11.01"`, `AGP 9.5.3`, `Kotlin 2.3.20`, `Gradle 9.6.0`, `compileSdk 37.1`), compiling cleanly with `lintDebug` (0 errors) and deployed (`app-release.apk`, 5.78 MB) on connected **Google Pixel 9** (`53201VDAQ00067`, Android 17).
 - **Display Status**: Native Pixel 9 LTPO Actua Smooth Display enabled (dynamic 1Hz–120Hz VRR pacing, saving battery when static and boosting to 120Hz during touch/scroll).
 - **Battery & Thermal Footprint**: Ultra-low CPU wakeups (typeWindowStateChanged only, 50ms throttle, screen-off monitoring suspension, Camera ISP 10s cooldown).
 - **Biometric Status**: Zero-tap Pixel 9 ultrasonic fingerprint / Face Unlock prompts automatically on locked app open with custom Master PIN fallback.
@@ -515,6 +515,10 @@
         - **Screen Modernization**: Updated `MainActivity`, `LockActivity`, `MainScreen`, `SettingsScreen`, `OnboardingScreen`, `LockOverlayScreen`, and `IntruderLogsScreen` with `TopAppBar` subtitles, `MediumFlexibleTopAppBar`, `CircularWavyProgressIndicator`, `LinearWavyProgressIndicator`, `ContainedLoadingIndicator`, `LoadingIndicator`, `DropdownMenuPopup`/`DropdownMenuGroup`/`SelectableDropdownMenuItem`, `ButtonGroup`, `FloatingActionButtonMenu`, `HorizontalFloatingToolbar`, `SegmentedListItem`, `nonInteractiveScrollbar`, `TimePickerDialog`, `rememberBottomSheetState`, and press-morphing button/chip shapes.
         - **Reliability & Lint Fixes**: Guarded `BootReceiver` `goAsync()` nullable return for Robolectric; flushed `SecuritySnapshotManager` synchronously via `AppLockRepositoryImpl.persistSnapshotNow()` eliminating `coldStart_loadsSecuritySnapshotImmediatelyOnCreate` async race; migrated `IntruderLogsScreen` locale formatting to `LocalLocale.current.platformLocale` and captured `stringResource()` values in `OnboardingScreen` for clean `lintDebug`.
         - **Verification**: All **208** tests across **17** suites pass (`testDebugUnitTest`), `lintDebug` passes with **0** errors, and signed production `app-release.apk` (**5.64 MB**) deployed and smoke-tested cleanly on Pixel 9 (`53201VDAQ00067`).
+    18. **Full-Codebase Material 3 1.5.0 Parity Audit & Migration (ADR 067)**:
+        - **Zero Hardcoded Radii or Springs**: Audited every Kotlin file under `app/src/main/java` against `material3:1.5.0`; replaced remaining hardcoded `RoundedCornerShape(...)` with 8-tier `MaterialTheme.shapes.*` tokens, replaced hardcoded `spring()`/`tween(200)` with `MaterialTheme.motionScheme.*`, replaced manual font weight/size pairs with `*Emphasized` and M3 label typography styles, and replaced hardcoded unlock green (`0xFF34A853`) in `LockOverlayScreen` with `MaterialTheme.semanticColors.success`.
+        - **M3 1.5.0 Expressive & Compose 1.13 Controls**: Migrated onboarding and settings passcode entry off `OutlinedTextField` + `PasswordVisualTransformation` to `OutlinedSecureTextField` (`TextFieldState`, `InputTransformation`, `TextObfuscationMode.Hidden`), upgraded all remaining `Button`/`TextButton`/`InputChip`/`DropdownMenuItem` instances to `ButtonDefaults.shapes()`, `InputChipDefaults.shapes()`, and `MenuDefaults.*ItemShape`, added M3 `SwitchDefaults.IconSize` check `thumbContent` across switches, replaced deprecated `rememberSwipeToDismissBoxState(confirmValueChange = ...)` with `SwipeToDismissBox(onDismiss = ...)` + `dismissState.reset()`, and replaced deprecated `LocalClipboardManager`/`ui.platform.LocalLifecycleOwner` with `LocalClipboard`/`androidx.lifecycle.compose.LocalLifecycleOwner`.
+        - **Verification & Device Smoke Check**: `testDebugUnitTest` passed **208 / 208** tests (`0` failures, `0` skipped), `lintDebug` passed (`0` errors), `assembleRelease` built signed `app-release.apk` (**5.78 MB** / `6,065,448` bytes), installed (`-r -d`) and launched cleanly (`PID 10896`, zero `AndroidRuntime` errors) on connected Pixel 9 (`53201VDAQ00067`).
 
 ## Next Steps
 - Upload verified `app-release.apk` to Google Play Console with FGS `specialUse` justification from `docs/STORE_SUBMISSION.md`.
@@ -528,9 +532,9 @@
 
 ## Session Handoff
 - Repository state:
-  - Unit & Compose UI Tests: **208** tests passing across **17** test suites (`0` failures, `0` errors).
+  - Unit & Compose UI Tests: **208** tests passing across **17** test suites (`0` failures, `0` skipped).
   - Lint: `.\gradlew.bat lintDebug` passes with **0** errors.
   - Instrumented Test Baseline: `KeyStoreInstrumentedTest.kt` in `app/src/androidTest/`.
-  - Production Build & Deploy: Signed minified release binary compiled via R8 (`app\build\outputs\apk\release\app-release.apk`, **5.64 MB**) installed and smoke-verified on Pixel 9 (`53201VDAQ00067`).
+  - Production Build & Deploy: Signed minified release binary compiled via R8 (`app\build\outputs\apk\release\app-release.apk`, **5.78 MB**) installed and smoke-verified on Pixel 9 (`53201VDAQ00067`).
   - Zero cloud leakage, zero hardcoded secrets, zero ephemeral clutter in workspace root.
 

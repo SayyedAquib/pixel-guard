@@ -62,7 +62,7 @@ Defined in [`Type.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com/
 - Centralized in [`PixelGuardIcons.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com/pixelguard/applock/ui/theme/PixelGuardIcons.kt) (`Drawables`, `Outlined`, `Filled`).
 
 ## Motion & Ripple
-- **`PixelAppLockTheme`** (`Theme.kt`) uses **`MaterialExpressiveTheme`** with `MotionScheme.expressive()` when animations are enabled (respecting both in-app animation toggle and OS `ANIMATOR_DURATION_SCALE`) and `MotionScheme.standard()` when reduced motion is active.
+- **`PixelAppLockTheme`** (`Theme.kt`) uses **`MaterialExpressiveTheme`** with `MotionScheme.expressive()` when animations are enabled (respecting both in-app animation toggle and OS `ANIMATOR_DURATION_SCALE`) and `MotionScheme.standard()` when reduced motion is active; all screen animations read `MaterialTheme.motionScheme.*` (`fastSpatialSpec()`, `defaultSpatialSpec()`, `slowSpatialSpec()`, `fastEffectsSpec()`, `defaultEffectsSpec()`).
 - Provides `LocalRippleThemeConfiguration provides RippleDefaults.InsetFocusRingThemeConfiguration` (`material3-ripple:1.5.0`) across `MainActivity` and `LockActivity`.
 
 ## Spacing
@@ -103,9 +103,9 @@ Defined in [`Shape.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com
 - **Keypad Button (`FilledTonalButton` / `FilledTonalIconButton`)**: `72.dp x 72.dp` discs morphing `CircleShape` -> `MaterialTheme.shapes.large` on press with 30sp tabular digits and haptic tick callbacks.
 
 ### Forms
-- **Search Bar (`OutlinedTextField`)**: `singleLine = true`, `RoundedCornerShape(24.dp)`, leading search icon and trailing clear `IconButton`.
+- **Search Bar (`OutlinedTextField`)**: `singleLine = true`, `MaterialTheme.shapes.extraLarge`, leading search icon and trailing clear `IconButton`.
 - **Numeric Keypad**: 4 rows (`1-3`, `4-6`, `7-9`, `bio/0/del`) with instant 6-digit verification.
-- **Passcode Setup Inputs**: Dual `OutlinedTextField` inputs (`Enter 6-Digit Passcode` & `Confirm 6-Digit Passcode`) with `PasswordVisualTransformation()`, chained `ImeAction.Next` ➔ `ImeAction.Done` keyboard navigation, wrapped in a scrollable `Modifier.imePadding()` container with automatic animated scroll-into-view behavior to prevent soft keyboard occlusion.
+- **Passcode Setup Inputs**: Dual M3 `1.5.0` `OutlinedSecureTextField` inputs (`Enter 6-Digit Passcode` & `Confirm 6-Digit Passcode`) backed by `rememberTextFieldState()`, `InputTransformation` 6-digit numeric validation, `TextObfuscationMode.Hidden`, `MaterialTheme.shapes.medium`, chained `ImeAction.Next` ➔ `ImeAction.Done` keyboard navigation, wrapped in a scrollable `Modifier.imePadding()` container with automatic animated scroll-into-view behavior to prevent soft keyboard occlusion.
 
 ### Cards
 - **`AppListItem`**: Card with `containerColor = surfaceVariant.copy(alpha = 0.35f)`, subtle `1dp outlineVariant` stroke on locked state, 44dp icon container, title, category, unified drill-down security capsule (`[ 🔑 PIN • $graceBadge › ]`), and trailing upright shackle spring bounce toggle (`-3dp` displacement, `0.92f` scale pulse).
@@ -155,7 +155,7 @@ Defined in [`Shape.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com
 ### Animations & Expressive Motion
 - **Frosted Glass Backdrop Blur**: Hardware-accelerated `Modifier.blur(24.dp)` paired with radial ambient gradients over OLED black (`#000000`), generating an ultra-smooth frosted depth layer on Android 13+ platform `RenderEffect`.
 - **Dynamic App Brand Aura**: Soft pulsing radial glow behind target app icon on lock overlay (`scale = 1f` to `1.15f`, `alpha = 0.22f` to `0.45f` with `tween(1600, FastOutSlowInEasing)`), using dominant app color tones.
-- **Liquid Ripple PIN Dots**: Individual spring physics (`Spring.DampingRatioMediumBouncy`, `Spring.StiffnessMediumLow`) triggering a scale bloom (`1.28f` to `1.0f`) on fill, and coordinated 3-stage failure shake and dissolve.
+- **Liquid Ripple PIN Dots**: Individual M3 `MotionScheme` spring physics (`MaterialTheme.motionScheme.defaultSpatialSpec()` / `slowSpatialSpec()` when animations enabled, `snap()` when disabled) triggering a scale bloom (`1.25f` to `1.0f`) on fill, and coordinated 3-stage failure shake and dissolve.
 - **Elastic Keypad Shape-Morphing**: Buttons feature live spring compression (`0.88f` scale on press via `MutableInteractionSource`) with soft shape transformation from rounded square to circle.
 - **Unlock Success Burst**: Morphing checkmark and glowing halo burst state (`isUnlocked = true`) providing instant positive reinforcement before window dismissal.
 - **Swipe-to-Action Gestures**: Non-destructive Material 3 `SwipeToDismissBox` on app list rows:
@@ -181,7 +181,7 @@ Defined in [`Shape.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com
 - Derives AES-256-GCM encryption key on-device via PBKDF2 without transmitting data to any cloud service.
 - Dispatches encrypted `.pgdiag` payload securely via `androidx.core.content.FileProvider` and standard Android `ACTION_SEND` share sheet.
 
-- **Physics-Based Springs**: `spring(stiffness = Spring.StiffnessMediumLow)` for lock toggles, shackle bounces, and gauge animations.
+- **MotionScheme Springs & Effects**: `MaterialTheme.motionScheme.fastSpatialSpec()`, `defaultSpatialSpec()`, `slowSpatialSpec()`, `fastEffectsSpec()`, and `defaultEffectsSpec()` for lock toggles, shackle bounces, FAQ chevrons/accordions, PIN dot springs, keypad press feedback, and gauge animations.
 - **Biometric Aura**: Infinite pulsing scale (`1f` to `1.18f`) and alpha (`0.2f` to `0.55f`) with `tween(1200, FastOutSlowInEasing)`.
 - **Refresh Rate**: Guaranteed locked 120Hz smooth scrolling without frame skips.
 
@@ -217,7 +217,7 @@ Defined in [`Shape.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com
 - **Fast Remediation**: Contains 1-tap `[Turn On Recommended Protections]` elevated button with `ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)`. Tapping instantly arms both Phone Settings Protection and App Switcher Hiding, closing the privacy gap without tedious manual toggle hunting.
 
 ### Liquid Ripple PIN Dots (6-Digit Indicator)
-- **6-Dot Geometry**: 6 individual spring-animated indicator dots (`MASTER_PIN_LENGTH = 6`) with spring physics (`Spring.DampingRatioMediumBouncy`, `Spring.StiffnessMediumLow`) triggering a scale bloom (`1.28f` to `1.0f`) on fill, and coordinated 3-stage failure shake and dissolve.
+- **6-Dot Geometry**: 6 individual M3 `MotionScheme` spring-animated indicator dots (`MASTER_PIN_LENGTH = 6`) triggering a scale bloom (`1.25f` to `1.0f`) on fill, and coordinated 3-stage failure shake and dissolve.
 - **Keypad Dynamic Reshuffle**: Keypad positions re-scramble per verification attempt when scramble mode is enabled, preventing shoulder-surfing or smudge detection.
 
 ### Master Recovery Key Presentation Dialog (Onboarding)
@@ -232,7 +232,7 @@ Defined in [`Shape.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com
   1. *Step 1: Current Passcode*: Challenges the user for their existing 6-digit passcode via PBKDF2 hash verification. Prevents unauthorized passcode modification if the phone is momentarily unlocked.
   2. *Step 2: New 6-Digit Passcode*: User enters the new passcode with real-time numeric masking and weak-PIN validation.
   3. *Step 3: Confirm New Passcode*: Confirms matching 6-digit code with error feedback on mismatch.
-- **Visual Hygiene & Security**: All inputs use `PasswordVisualTransformation('\u2022')`, `KeyboardType.NumberPassword`, and auto-advance focus.
+- **Visual Hygiene & Security**: All passcode inputs use M3 `1.5.0` `OutlinedSecureTextField` backed by `TextFieldState`, `InputTransformation` 6-digit numeric filtering, `TextObfuscationMode.Hidden`, `MaterialTheme.shapes.medium`, `KeyboardType.NumberPassword`, and `ImeAction.Next` / `ImeAction.Done` keyboard navigation.
 
 ### Intruder Selfies Hub & Evidence Quick-Action
 - **Settings Hub Action Row**: Integrated within the Privacy & Safety card. Toggling Intruder Selfies on immediately renders a "View Intruder Photos" action row with real-time unauthorized attempt counter badge, directly linking to the evidence viewer (`Destinations.INTRUDERS`).

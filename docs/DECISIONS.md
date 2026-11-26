@@ -2026,14 +2026,34 @@ To modernize Pixel Guard with the stable **Compose Material 3 1.5.0** release (`
 - **Zero External Icon Bloat**: Removed `material-icons-extended`; production release APK size stays compact at **5.64 MB** (`5,917,992` bytes) with R8 minification & resource shrinking.
 - **Full Suite & Lint Pass**: All **208** unit & Robolectric Compose UI tests across **17** suites pass (`0` failures, `0` errors), `lintDebug` passes with `0` errors, and `assembleRelease` deploys and runs cleanly on Pixel 9 (`53201VDAQ00067`).
 
+---
 
+## ADR 067: Full-Codebase Material 3 1.5.0 Parity Audit (Shapes, MotionScheme, OutlinedSecureTextField & Deprecation Removal)
+### Date
+2026-11-26
+### Status
+Accepted
+### Context
+A comprehensive follow-up audit of all 41 Kotlin files under `app/src/main/java` against `material3:1.5.0` identified remaining pre-1.5.0 and legacy Compose patterns across the 5 UI screens (`MainScreen`, `SettingsScreen`, `OnboardingScreen`, `LockOverlayScreen`, and `IntruderLogsScreen`):
+1. Hardcoded `RoundedCornerShape(...)` calls bypassing the 8-tier `MaterialTheme.shapes.*` scale.
+2. Legacy `OutlinedTextField(String)` + deprecated `PasswordVisualTransformation()` on passcode entry (`OnboardingScreen` Step 2 and `SettingsScreen` `ChangePinSheetContent`), plus missing `MaterialTheme.shapes.medium` on tag/diagnostic inputs.
+3. Buttons, `TextButton`s, `InputChip`s, `DropdownMenuItem`s inside `ButtonGroup`/`DropdownMenuGroup` overflows, and `Switch` controls missing `ButtonDefaults.shapes()`, `InputChipDefaults.shapes()`, `MenuDefaults.*ItemShape`, and M3 `SwitchDefaults.IconSize` check `thumbContent`.
+4. Hardcoded `spring(...)` / `tween(200)` animations not routed through `MaterialTheme.motionScheme.*`, plus deprecated `rememberSwipeToDismissBoxState(confirmValueChange = ...)` (`MainScreen`) and deprecated `LocalClipboardManager` / `androidx.compose.ui.platform.LocalLifecycleOwner` (`OnboardingScreen`).
 
+### Decision
+1. **Material 3 1.5.0 Text Inputs & Secure Passcode Fields**:
+   - Migrated passcode entry fields in `OnboardingScreen.kt` and `SettingsScreen.kt` (`ChangePinSheetContent`) to `OutlinedSecureTextField` backed by `rememberTextFieldState()`, `InputTransformation` 6-digit numeric validation, `TextObfuscationMode.Hidden`, `KeyboardType.NumberPassword`, and `MaterialTheme.shapes.medium`.
+   - Kept the dashboard search bar in `MainScreen.kt` bound synchronously to `MainViewModel.searchQuery` with `MaterialTheme.shapes.extraLarge` while giving tag creation dialogs `MaterialTheme.shapes.medium`.
+2. **Expressive Shapes, Menus, Switches & Typography**:
+   - Replaced all remaining `RoundedCornerShape(...)` calls with semantic `MaterialTheme.shapes.*` tokens (`extraSmall`, `small`, `medium`, `large`, `extraLarge`).
+   - Added `ButtonDefaults.shapes()`, `InputChipDefaults.shapes()`, `MenuDefaults.leadingItemShape`/`middleItemShape`/`trailingItemShape`/`standaloneItemShape`, and M3 check-icon `SwitchDefaults.IconSize` `thumbContent` across screens.
+   - Replaced manual font weights/sizes on badges, headers, dialog titles, and actions with `Typography.*Emphasized` and `label*` styles, and replaced hardcoded `Color(0xFF34A853)` in `LockOverlayScreen.kt` with `MaterialTheme.semanticColors.success`.
+3. **MotionScheme & Compose 1.13 Non-Deprecated APIs**:
+   - Migrated single-shot spatial/effects animations in `MainScreen.kt`, `SettingsScreen.kt`, and `LockOverlayScreen.kt` to `MaterialTheme.motionScheme.fastSpatialSpec()`, `defaultSpatialSpec()`, `slowSpatialSpec()`, and `fastEffectsSpec()`, preserving discrete 45ms PIN-error shake choreography and `DurationBasedAnimationSpec` infinite aura pulses.
+   - Migrated `AppListItem` swipe-to-toggle/configure to `SwipeToDismissBox(onDismiss = { ... })` + `rememberSwipeToDismissBoxState()` + `dismissState.reset()`, preserving non-destructive row snap-back.
+   - Retained `ListItemDefaults.shapes()` on `IntruderLogsScreen`'s `IntruderRecordCard` per ADR 066 (avoiding pointer-press suppression on trailing `IconButton` children under `segmentedShapes`).
+   - Updated `OnboardingScreen.kt` to `LocalClipboard` + `ClipEntry` and `androidx.lifecycle.compose.LocalLifecycleOwner`.
 
-
-
-
-
-
-
-
-
+### Consequences
+- **100% Pattern Coverage**: Post-edit codebase scan confirms 0 remaining `RoundedCornerShape(...)`, `PasswordVisualTransformation`, `LocalClipboardManager`, `ui.platform.LocalLifecycleOwner`, `confirmValueChange`, or hardcoded `spring(...)` animations in `app/src/main/java`.
+- **Verified Regression-Free**: All **208** unit & Robolectric UI tests pass (`0` failures, `0` skipped), `lintDebug` passes cleanly (`0` errors), and signed R8 release `app-release.apk` (**5.78 MB** / `6,065,448` bytes) installs and launches (`PID 10896`) cleanly on Pixel 9 (`53201VDAQ00067`).

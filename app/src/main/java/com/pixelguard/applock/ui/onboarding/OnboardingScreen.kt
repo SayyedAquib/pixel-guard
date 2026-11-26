@@ -1,6 +1,7 @@
 package com.pixelguard.applock.ui.onboarding
 
 import android.Manifest
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -29,9 +30,10 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.animation.core.animateFloatAsState
@@ -48,7 +50,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -58,7 +60,6 @@ import androidx.compose.material3.nonInteractiveScrollbar
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -67,17 +68,19 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.text.AnnotatedString
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -315,9 +318,26 @@ fun OnboardingScreen(
                 onSkip = { isNotificationSkipped = true }
             )
 
-            var newPin by remember { mutableStateOf("") }
-            var confirmPin by remember { mutableStateOf("") }
+            val newPinState = rememberTextFieldState()
+            val confirmPinState = rememberTextFieldState()
+            val newPin = newPinState.text.toString()
+            val confirmPin = confirmPinState.text.toString()
             var pinError by remember { mutableStateOf<String?>(null) }
+            val digitsOnlyMasterPin = remember {
+                InputTransformation {
+                    if (length > MASTER_PIN_LENGTH || (0 until length).any { !charAt(it).isDigit() }) {
+                        revertAllChanges()
+                    }
+                }
+            }
+            val lastPins = remember { mutableStateOf("" to "") }
+            LaunchedEffect(newPin, confirmPin) {
+                val current = newPin to confirmPin
+                if (lastPins.value != current) {
+                    lastPins.value = current
+                    pinError = null
+                }
+            }
 
             if (permissionStatus.isAllGranted && isPinConfigured == false) {
                 Spacer(modifier = Modifier.height(20.dp))
@@ -380,50 +400,34 @@ fun OnboardingScreen(
                             }
                         }
 
-                        OutlinedTextField(
-                            value = newPin,
-                            onValueChange = { input ->
-                                if (input.length <= MASTER_PIN_LENGTH && input.all { it.isDigit() }) {
-                                    newPin = input
-                                    pinError = null
-                                }
-                            },
+                        OutlinedSecureTextField(
+                            state = newPinState,
                             label = { Text(stringResource(R.string.onboarding_enter_pin_label)) },
-                            visualTransformation = PasswordVisualTransformation(),
+                            inputTransformation = digitsOnlyMasterPin,
+                            textObfuscationMode = TextObfuscationMode.Hidden,
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.NumberPassword,
                                 imeAction = ImeAction.Next
                             ),
-                            keyboardActions = KeyboardActions(
-                                onNext = { focusManager.moveFocus(FocusDirection.Down) }
-                            ),
-                            singleLine = true,
+                            onKeyboardAction = { focusManager.moveFocus(FocusDirection.Down) },
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = MaterialTheme.shapes.medium
                         )
 
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        OutlinedTextField(
-                            value = confirmPin,
-                            onValueChange = { input ->
-                                if (input.length <= MASTER_PIN_LENGTH && input.all { it.isDigit() }) {
-                                    confirmPin = input
-                                    pinError = null
-                                }
-                            },
+                        OutlinedSecureTextField(
+                            state = confirmPinState,
                             label = { Text(stringResource(R.string.onboarding_confirm_pin_label)) },
-                            visualTransformation = PasswordVisualTransformation(),
+                            inputTransformation = digitsOnlyMasterPin,
+                            textObfuscationMode = TextObfuscationMode.Hidden,
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.NumberPassword,
                                 imeAction = ImeAction.Done
                             ),
-                            keyboardActions = KeyboardActions(
-                                onDone = { submitPin() }
-                            ),
-                            singleLine = true,
+                            onKeyboardAction = { submitPin() },
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = MaterialTheme.shapes.medium
                         )
 
                         pinError?.let { err ->
@@ -447,8 +451,7 @@ fun OnboardingScreen(
                         ) {
                             Text(
                                 text = stringResource(R.string.onboarding_btn_save_pin),
-                                style = MaterialTheme.typography.labelLargeEmphasized,
-                                fontSize = 15.sp
+                                style = MaterialTheme.typography.titleSmallEmphasized
                             )
                         }
                     }
@@ -483,8 +486,7 @@ fun OnboardingScreen(
                 ) {
                     Text(
                         text = buttonText,
-                        style = MaterialTheme.typography.titleSmallEmphasized,
-                        fontSize = 16.sp
+                        style = MaterialTheme.typography.titleMediumEmphasized
                     )
                 }
             }
@@ -506,7 +508,8 @@ fun OnboardingScreen(
 
     if (generatedRecoveryCode != null) {
         val recoveryCode = generatedRecoveryCode!!
-        val clipboardManager = LocalClipboardManager.current
+        val clipboard = LocalClipboard.current
+        val scope = rememberCoroutineScope()
         var isCopied by remember { mutableStateOf(false) }
 
         AlertDialog(
@@ -568,7 +571,11 @@ fun OnboardingScreen(
                     val copiedMessage = stringResource(R.string.common_copied)
                     OutlinedButton(
                         onClick = {
-                            clipboardManager.setText(AnnotatedString(recoveryCode))
+                            scope.launch {
+                                clipboard.setClipEntry(
+                                    ClipEntry(ClipData.newPlainText("Recovery Key", recoveryCode))
+                                )
+                            }
                             isCopied = true
                             Toast.makeText(context, copiedMessage, Toast.LENGTH_SHORT).show()
                         },
@@ -675,13 +682,12 @@ fun PermissionCard(
                                 MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f)
                             else
                                 MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.8f),
-                            shape = RoundedCornerShape(6.dp)
+                            shape = MaterialTheme.shapes.extraSmall
                         ) {
                             Text(
                                 text = if (isRequired) stringResource(R.string.common_required) else stringResource(R.string.common_optional),
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelSmallEmphasized,
                                 color = if (isRequired)
                                     MaterialTheme.colorScheme.onErrorContainer
                                 else
@@ -695,7 +701,7 @@ fun PermissionCard(
                     Spacer(modifier = Modifier.width(8.dp))
                     Surface(
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                        shape = RoundedCornerShape(8.dp)
+                        shape = MaterialTheme.shapes.small
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -743,11 +749,12 @@ fun PermissionCard(
                     if (!isRequired && onSkip != null && !isSkipped) {
                         TextButton(
                             onClick = onSkip,
+                            shapes = ButtonDefaults.shapes(),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Text(
                                 text = stringResource(R.string.onboarding_btn_skip_notification),
-                                fontSize = 13.sp,
+                                style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -761,8 +768,7 @@ fun PermissionCard(
                         ) {
                             Text(
                                 text = "Enable",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
+                                style = MaterialTheme.typography.labelMediumEmphasized
                             )
                         }
                     } else {
@@ -773,8 +779,7 @@ fun PermissionCard(
                         ) {
                             Text(
                                 text = "Enable",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
+                                style = MaterialTheme.typography.labelMediumEmphasized
                             )
                         }
                     }

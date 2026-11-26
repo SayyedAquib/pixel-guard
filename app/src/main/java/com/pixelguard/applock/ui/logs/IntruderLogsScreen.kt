@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.pixelguard.applock.ui.theme.PixelExpressiveShapes
 import com.pixelguard.applock.ui.theme.PixelGuardIcons
 import androidx.compose.ui.geometry.Offset
@@ -329,8 +328,7 @@ fun IntruderLogsScreen(
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = "Unauthorized Attempt",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.labelSmallEmphasized,
                                 color = MaterialTheme.colorScheme.error
                             )
                         }
@@ -352,7 +350,7 @@ fun IntruderLogsScreen(
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = "Pinch to zoom",
-                                    fontSize = 11.sp,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }

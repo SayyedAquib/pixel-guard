@@ -3,16 +3,8 @@ package com.pixelguard.applock.ui.main
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -44,7 +36,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.annotation.DrawableRes
 import com.pixelguard.applock.ui.theme.PixelExpressiveShapes
 import com.pixelguard.applock.ui.theme.PixelGuardIcons
@@ -76,6 +67,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
@@ -111,6 +103,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -133,6 +126,7 @@ import com.pixelguard.applock.data.model.AppItem
 import com.pixelguard.applock.data.model.AppSortOrder
 import com.pixelguard.applock.ui.theme.semanticColors
 import com.pixelguard.applock.ui.common.HapticManager
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 @DrawableRes
@@ -369,7 +363,7 @@ fun MainScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Setup Required for Android 17",
-                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.titleSmallEmphasized,
                                     color = MaterialTheme.colorScheme.onErrorContainer
                                 )
                                 Text(
@@ -631,7 +625,7 @@ fun MainScreen(
                             label = {
                                 Text(
                                     text = "+ Tag",
-                                    fontWeight = FontWeight.SemiBold
+                                    style = MaterialTheme.typography.labelMediumEmphasized
                                 )
                             },
                             leadingIcon = {
@@ -1003,7 +997,7 @@ fun MainScreen(
         val tag = tagToDelete!!
         AlertDialog(
             onDismissRequest = { tagToDelete = null },
-            title = { Text("Delete Tag #$tag?") },
+            title = { Text("Delete Tag #$tag?", style = MaterialTheme.typography.titleLargeEmphasized) },
             text = {
                 Text(
                     text = "This will remove the tag from all assigned apps. The apps will not be unlocked.",
@@ -1016,13 +1010,17 @@ fun MainScreen(
                         viewModel.deleteUserTag(tag)
                         tagToDelete = null
                     },
+                    shapes = ButtonDefaults.shapes(),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
                     Text("Delete")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { tagToDelete = null }) {
+                TextButton(
+                    onClick = { tagToDelete = null },
+                    shapes = ButtonDefaults.shapes()
+                ) {
                     Text("Cancel")
                 }
             }
@@ -1067,13 +1065,13 @@ fun AppSecurityProfileSheetContent(
                     contentDescription = target.appName,
                     modifier = Modifier
                         .size(48.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(MaterialTheme.shapes.medium)
                 )
             } else {
                 Box(
                     modifier = Modifier
                         .size(48.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(MaterialTheme.shapes.medium)
                         .background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center
                 ) {
@@ -1088,8 +1086,7 @@ fun AppSecurityProfileSheetContent(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = target.appName,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
+                    style = MaterialTheme.typography.titleLargeEmphasized
                 )
                 Text(
                     text = target.packageName,
@@ -1099,7 +1096,16 @@ fun AppSecurityProfileSheetContent(
             }
             Switch(
                 checked = isTargetLocked,
-                onCheckedChange = onToggleLock
+                onCheckedChange = onToggleLock,
+                thumbContent = if (isTargetLocked) {
+                    {
+                        Icon(
+                            painter = PixelGuardIcons.Outlined.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(SwitchDefaults.IconSize)
+                        )
+                    }
+                } else null
             )
         }
 
@@ -1108,15 +1114,14 @@ fun AppSecurityProfileSheetContent(
         // Category & Tags Section
         Text(
             text = "Category & Tags",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.titleSmallEmphasized,
             color = MaterialTheme.colorScheme.primary
         )
         Spacer(modifier = Modifier.height(10.dp))
 
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
+            shape = MaterialTheme.shapes.large,
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
             )
@@ -1207,6 +1212,7 @@ fun AppSecurityProfileSheetContent(
                             DropdownMenuGroup(shapes = MenuDefaults.groupShape(1, 2)) {
                                 DropdownMenuItem(
                                     text = { Text("Reset to Default", color = MaterialTheme.colorScheme.error) },
+                                    shape = MenuDefaults.standaloneItemShape,
                                     leadingIcon = {
                                         Icon(
                                             painter = PixelGuardIcons.Outlined.Refresh,
@@ -1230,8 +1236,7 @@ fun AppSecurityProfileSheetContent(
                 // Custom Tags Row
                 Text(
                     text = "Custom Tags",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelMediumEmphasized,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -1247,14 +1252,14 @@ fun AppSecurityProfileSheetContent(
                             selected = true,
                             onClick = { onRemoveTag(tag) },
                             label = { Text("#$tag", style = MaterialTheme.typography.labelSmall) },
+                            shapes = InputChipDefaults.shapes(),
                             trailingIcon = {
                                 Icon(
                                     painter = PixelGuardIcons.Outlined.Close,
                                     contentDescription = "Remove tag",
                                     modifier = Modifier.size(14.dp)
                                 )
-                            },
-                            shape = RoundedCornerShape(8.dp)
+                            }
                         )
                     }
 
@@ -1269,7 +1274,7 @@ fun AppSecurityProfileSheetContent(
                                     modifier = Modifier.size(14.dp)
                                 )
                             },
-                            shape = RoundedCornerShape(8.dp)
+                            shape = MaterialTheme.shapes.small
                         )
                     }
                 }
@@ -1296,7 +1301,7 @@ fun AppSecurityProfileSheetContent(
 
         val rulesAlpha by animateFloatAsState(
             targetValue = if (isTargetLocked) 1.0f else 0.38f,
-            animationSpec = tween(200),
+            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
             label = "rules_alpha"
         )
 
@@ -1351,7 +1356,16 @@ fun AppSecurityProfileSheetContent(
                     trailingContent = {
                         Switch(
                             checked = isPinOnlyActive,
-                            onCheckedChange = null
+                            onCheckedChange = null,
+                            thumbContent = if (isPinOnlyActive) {
+                                {
+                                    Icon(
+                                        painter = PixelGuardIcons.Outlined.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(SwitchDefaults.IconSize)
+                                    )
+                                }
+                            } else null
                         )
                     }
                 ) {
@@ -1400,7 +1414,16 @@ fun AppSecurityProfileSheetContent(
                         Switch(
                             checked = isNotifMaskedActive,
                             enabled = isGlobalNotifShieldEnabled,
-                            onCheckedChange = null
+                            onCheckedChange = null,
+                            thumbContent = if (isNotifMaskedActive) {
+                                {
+                                    Icon(
+                                        painter = PixelGuardIcons.Outlined.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(SwitchDefaults.IconSize)
+                                    )
+                                }
+                            } else null
                         )
                     }
                 ) {
@@ -1513,14 +1536,13 @@ fun AddTagToAppDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add Tag to App", fontWeight = FontWeight.Bold) },
+        title = { Text("Add Tag to App", style = MaterialTheme.typography.titleLargeEmphasized) },
         text = {
             Column {
                 if (availableExisting.isNotEmpty()) {
                     Text(
                         text = "Choose existing tag:",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.labelMediumEmphasized,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -1531,7 +1553,7 @@ fun AddTagToAppDialog(
                             SuggestionChip(
                                 onClick = { onAddExistingTag(tag) },
                                 label = { Text("#$tag", style = MaterialTheme.typography.labelSmall) },
-                                shape = RoundedCornerShape(8.dp)
+                                shape = MaterialTheme.shapes.small
                             )
                         }
                     }
@@ -1542,8 +1564,7 @@ fun AddTagToAppDialog(
 
                 Text(
                     text = "Or create a new tag:",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelMediumEmphasized,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -1555,6 +1576,7 @@ fun AddTagToAppDialog(
                     },
                     placeholder = { Text("Tag name (e.g. Work)") },
                     leadingIcon = { Icon(painter = PixelGuardIcons.Outlined.Label, contentDescription = null) },
+                    shape = MaterialTheme.shapes.medium,
                     singleLine = true,
                     isError = inputError != null,
                     supportingText = inputError?.let { { Text(it, color = MaterialTheme.colorScheme.error) } }
@@ -1572,19 +1594,24 @@ fun AddTagToAppDialog(
                     } else {
                         onCreateAndAddTag(clean)
                     }
-                }
+                },
+                shapes = ButtonDefaults.shapes()
             ) {
                 Text("Add")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                shapes = ButtonDefaults.shapes()
+            ) {
                 Text("Cancel")
             }
         }
     )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun CreateTagDialog(
     userTags: List<String>,
@@ -1595,7 +1622,7 @@ fun CreateTagDialog(
     var tagError by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Create New Tag", fontWeight = FontWeight.Bold) },
+        title = { Text("Create New Tag", style = MaterialTheme.typography.titleLargeEmphasized) },
         text = {
             Column {
                 Text(
@@ -1612,6 +1639,7 @@ fun CreateTagDialog(
                     },
                     placeholder = { Text("Tag name (e.g. Work)") },
                     leadingIcon = { Icon(painter = PixelGuardIcons.Outlined.Label, contentDescription = null) },
+                    shape = MaterialTheme.shapes.medium,
                     singleLine = true,
                     isError = tagError != null,
                     supportingText = tagError?.let { { Text(it, color = MaterialTheme.colorScheme.error) } }
@@ -1629,13 +1657,17 @@ fun CreateTagDialog(
                     } else {
                         onCreateTag(clean)
                     }
-                }
+                },
+                shapes = ButtonDefaults.shapes()
             ) {
                 Text("Create")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                shapes = ButtonDefaults.shapes()
+            ) {
                 Text("Cancel")
             }
         }
@@ -1826,8 +1858,7 @@ fun SecurityHealthGaugeCard(
                     ) {
                         Text(
                             text = "Unlock All",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium
+                            style = MaterialTheme.typography.labelSmall
                         )
                     }
 
@@ -1904,6 +1935,7 @@ private fun BatchLockButtonGroup(
                 menuContent = { menuState ->
                     DropdownMenuItem(
                         text = { Text(lockLabel) },
+                        shape = if (showUnlock) MenuDefaults.leadingItemShape else MenuDefaults.standaloneItemShape,
                         onClick = {
                             menuState.dismiss()
                             onLockAll()
@@ -1932,6 +1964,7 @@ private fun BatchLockButtonGroup(
                 menuContent = { menuState ->
                     DropdownMenuItem(
                         text = { Text(unlockLabel) },
+                        shape = if (showLock) MenuDefaults.trailingItemShape else MenuDefaults.standaloneItemShape,
                         onClick = {
                             menuState.dismiss()
                             onUnlockAll()
@@ -1959,40 +1992,35 @@ fun AppListItem(
 ) {
     val shackleOffset by animateDpAsState(
         targetValue = if (app.isLocked) 0.dp else (-3).dp,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "shackle_offset"
     )
     val shackleRotation by animateFloatAsState(
         targetValue = if (app.isLocked) 0f else -14f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+        animationSpec = MaterialTheme.motionScheme.slowSpatialSpec(),
         label = "shackle_rotation"
     )
     val lockScale by animateFloatAsState(
         targetValue = if (app.isLocked) 1.05f else 0.92f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "lock_scale"
     )
 
-    val dismissState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            when (value) {
-                SwipeToDismissBoxValue.StartToEnd -> {
-                    onToggle()
-                    false
-                }
-                SwipeToDismissBoxValue.EndToStart -> {
-                    onOpenProfile()
-                    false
-                }
-                SwipeToDismissBoxValue.Settled -> false
-            }
-        }
-    )
+    val coroutineScope = rememberCoroutineScope()
+    val dismissState = rememberSwipeToDismissBoxState()
 
     SwipeToDismissBox(
         state = dismissState,
         enableDismissFromStartToEnd = true,
         enableDismissFromEndToStart = true,
+        onDismiss = { value ->
+            when (value) {
+                SwipeToDismissBoxValue.StartToEnd -> onToggle()
+                SwipeToDismissBoxValue.EndToStart -> onOpenProfile()
+                SwipeToDismissBoxValue.Settled -> {}
+            }
+            coroutineScope.launch { dismissState.reset() }
+        },
         backgroundContent = {
             val direction = dismissState.dismissDirection
             val alignment = when (direction) {
@@ -2009,52 +2037,50 @@ fun AppListItem(
                 label = "swipe_bg"
             )
 
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(bgColor)
-                    .padding(horizontal = 20.dp),
-                contentAlignment = alignment
-            ) {
-                when (direction) {
-                    SwipeToDismissBoxValue.StartToEnd -> {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                painter = if (app.isLocked) PixelGuardIcons.Outlined.LockOpen else PixelGuardIcons.Filled.Lock,
-                                contentDescription = null,
-                                tint = if (app.isLocked) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = if (app.isLocked) "Unlock" else "Lock",
-                                fontWeight = FontWeight.Bold,
-                                color = if (app.isLocked) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary,
-                                fontSize = 13.sp
-                            )
-                        }
-                    }
-                    SwipeToDismissBoxValue.EndToStart -> {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "Configure",
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.tertiary,
-                                fontSize = 13.sp
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Icon(
-                                painter = PixelGuardIcons.Filled.Timer,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-                    else -> {}
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clip(MaterialTheme.shapes.large)
+            .background(bgColor)
+            .padding(horizontal = 20.dp),
+        contentAlignment = alignment
+    ) {
+        when (direction) {
+            SwipeToDismissBoxValue.StartToEnd -> {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        painter = if (app.isLocked) PixelGuardIcons.Outlined.LockOpen else PixelGuardIcons.Filled.Lock,
+                        contentDescription = null,
+                        tint = if (app.isLocked) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (app.isLocked) "Unlock" else "Lock",
+                        style = MaterialTheme.typography.labelLargeEmphasized,
+                        color = if (app.isLocked) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary
+                    )
                 }
             }
+            SwipeToDismissBoxValue.EndToStart -> {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Configure",
+                        style = MaterialTheme.typography.labelLargeEmphasized,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Icon(
+                        painter = PixelGuardIcons.Filled.Timer,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+            else -> {}
+        }
+    }
         }
     ) {
         val segmentedShapes = ListItemDefaults.segmentedShapes(index = index, count = totalCount)
