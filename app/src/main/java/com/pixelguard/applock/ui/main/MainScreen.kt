@@ -14,13 +14,15 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,58 +41,52 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBalance
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.ChatBubble
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.automirrored.filled.Label
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.filled.WarningAmber
+import androidx.annotation.DrawableRes
+import com.pixelguard.applock.ui.theme.PixelExpressiveShapes
+import com.pixelguard.applock.ui.theme.PixelGuardIcons
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.CircularWavyProgressIndicator
+import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalToggleButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FloatingActionButtonMenu
+import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.InputChip
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SelectableDropdownMenuItem
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -99,13 +95,17 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.ToggleFloatingActionButton
+import androidx.compose.material3.WavyProgressIndicatorDefaults
+import androidx.compose.material3.nonInteractiveScrollbar
 import com.pixelguard.applock.data.model.isPinOnly
 import com.pixelguard.applock.data.model.isNotificationMasked
 import com.pixelguard.applock.data.model.getUserCustomTags
 import com.pixelguard.applock.data.model.isCustomized
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -117,10 +117,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -137,7 +135,16 @@ import com.pixelguard.applock.ui.theme.semanticColors
 import com.pixelguard.applock.ui.common.HapticManager
 import org.json.JSONObject
 
-@OptIn(ExperimentalMaterial3Api::class)
+@DrawableRes
+private fun AppCategory.iconRes(filled: Boolean = false): Int = when (this) {
+    AppCategory.FINANCIAL -> if (filled) PixelGuardIcons.Drawables.AccountBalanceFilled else PixelGuardIcons.Drawables.AccountBalance
+    AppCategory.SOCIAL -> if (filled) PixelGuardIcons.Drawables.ChatBubbleFilled else PixelGuardIcons.Drawables.ChatBubble
+    AppCategory.SENSITIVE -> if (filled) PixelGuardIcons.Drawables.PhotoLibraryFilled else PixelGuardIcons.Drawables.PhotoLibrary
+    AppCategory.SYSTEM -> if (filled) PixelGuardIcons.Drawables.SettingsFilled else PixelGuardIcons.Drawables.Settings
+    AppCategory.OTHER -> PixelGuardIcons.Drawables.Apps
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MainScreen(
     viewModel: MainViewModel,
@@ -176,40 +183,43 @@ fun MainScreen(
 
     val lockedCount = allApps.count { it.isLocked }
     val customizedCount = remember(allApps, prefs) { allApps.count { prefs.isCustomized(it.packageName) } }
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val listState = rememberLazyListState()
+    var fabMenuExpanded by remember { mutableStateOf(false) }
 
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             TopAppBar(
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Security,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = stringResource(R.string.app_name),
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 20.sp
-                            )
-                            Text(
-                                text = if (lockedCount > 0) "$lockedCount apps locked" else "No apps locked",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
+                navigationIcon = {
+                    Box(
+                        modifier = Modifier
+                            .padding(start = 12.dp)
+                            .size(36.dp)
+                            .clip(PixelExpressiveShapes.securityCrestShape())
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = PixelGuardIcons.Filled.Security,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
+                },
+                title = {
+                    Text(
+                        text = stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.titleLargeEmphasized
+                    )
+                },
+                subtitle = {
+                    Text(
+                        text = if (lockedCount > 0) "$lockedCount apps protected" else "No apps locked",
+                        style = MaterialTheme.typography.labelMediumEmphasized,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 },
                 actions = {
                     BadgedBox(
@@ -221,25 +231,81 @@ fun MainScreen(
                             }
                         }
                     ) {
-                        IconButton(onClick = onNavigateToIntruders) {
+                        IconButton(
+                            onClick = onNavigateToIntruders,
+                            shapes = IconButtonDefaults.shapes()
+                        ) {
                             Icon(
-                                imageVector = Icons.Default.Shield,
+                                painter = PixelGuardIcons.Filled.Shield,
                                 contentDescription = stringResource(R.string.intruders_title)
                             )
                         }
                     }
 
-                    IconButton(onClick = onNavigateToSettings) {
+                    IconButton(
+                        onClick = onNavigateToSettings,
+                        shapes = IconButtonDefaults.shapes()
+                    ) {
                         Icon(
-                            imageVector = Icons.Default.Settings,
+                            painter = PixelGuardIcons.Outlined.Settings,
                             contentDescription = stringResource(R.string.settings_title)
                         )
                     }
                 },
+                scrollBehavior = scrollBehavior,
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
                 )
             )
+        },
+        floatingActionButton = {
+            FloatingActionButtonMenu(
+                expanded = fabMenuExpanded,
+                button = {
+                    ToggleFloatingActionButton(
+                        checked = fabMenuExpanded,
+                        onCheckedChange = {
+                            hapticManager.tapClick(prefs.isHapticsEnabled)
+                            fabMenuExpanded = it
+                        }
+                    ) {
+                        Icon(
+                            painter = if (checkedProgress > 0.5f) PixelGuardIcons.Outlined.Close else PixelGuardIcons.Outlined.Tune,
+                            contentDescription = "Quick Actions"
+                        )
+                    }
+                }
+            ) {
+                FloatingActionButtonMenuItem(
+                    onClick = {
+                        fabMenuExpanded = false
+                        hapticManager.tapClick(prefs.isHapticsEnabled)
+                        showCreateTagDialog = true
+                    },
+                    text = { Text("Create Custom Tag") },
+                    icon = { Icon(painter = PixelGuardIcons.Filled.Label, contentDescription = null) }
+                )
+                if (lockedCount < allApps.size) {
+                    FloatingActionButtonMenuItem(
+                        onClick = {
+                            fabMenuExpanded = false
+                            hapticManager.tapClick(prefs.isHapticsEnabled)
+                            viewModel.protectAllSensitiveApps()
+                        },
+                        text = { Text("Shield Financial & Social") },
+                        icon = { Icon(painter = PixelGuardIcons.Filled.Shield, contentDescription = null) }
+                    )
+                }
+                FloatingActionButtonMenuItem(
+                    onClick = {
+                        fabMenuExpanded = false
+                        onNavigateToSettings()
+                    },
+                    text = { Text("Security Preferences") },
+                    icon = { Icon(painter = PixelGuardIcons.Filled.Settings, contentDescription = null) }
+                )
+            }
         }
     ) { innerPadding ->
         val graceMap = remember(prefs.appGracePeriodsJson) {
@@ -256,13 +322,25 @@ fun MainScreen(
                 emptyMap()
             }
         }
+        val scrollIndicatorState = listState.scrollIndicatorState
 
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(innerPadding)
+                .let { base ->
+                    if (scrollIndicatorState != null) {
+                        base.nonInteractiveScrollbar(
+                            state = scrollIndicatorState,
+                            orientation = Orientation.Vertical
+                        )
+                    } else {
+                        base
+                    }
+                },
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
         ) {
             // Permission Banner (if not fully granted)
             if (!permissionStatus.isAllGranted) {
@@ -270,18 +348,19 @@ fun MainScreen(
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(bottom = 8.dp)
                             .clickable { onNavigateToPermissions() },
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.errorContainer
                         ),
-                        shape = RoundedCornerShape(20.dp)
+                        shape = MaterialTheme.shapes.largeIncreased
                     ) {
                         Row(
                             modifier = Modifier.padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Warning,
+                                painter = PixelGuardIcons.Filled.Warning,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.size(28.dp)
@@ -342,23 +421,26 @@ fun MainScreen(
                             )
                         },
                         leadingIcon = {
-                            Icon(imageVector = Icons.Default.Search, contentDescription = null)
+                            Icon(painter = PixelGuardIcons.Outlined.Search, contentDescription = null)
                         },
                         trailingIcon = {
                             if (query.isNotEmpty()) {
-                                IconButton(onClick = { viewModel.onSearchQueryChanged("") }) {
-                                    Icon(imageVector = Icons.Default.Close, contentDescription = stringResource(R.string.common_clear))
+                                IconButton(
+                                    onClick = { viewModel.onSearchQueryChanged("") },
+                                    shapes = IconButtonDefaults.shapes()
+                                ) {
+                                    Icon(painter = PixelGuardIcons.Outlined.Close, contentDescription = stringResource(R.string.common_clear))
                                 }
                             }
                         },
-                        shape = RoundedCornerShape(24.dp),
+                        shape = MaterialTheme.shapes.extraLarge,
                         singleLine = true,
                         maxLines = 1
                     )
 
                     Spacer(modifier = Modifier.width(8.dp))
 
-                    // Sort By Dropdown Menu
+                    // Sort By Expressive MenuPopup
                     Box {
                         val sortLabel = when (prefs.appSortOrder) {
                             AppSortOrder.NAME_ASC -> stringResource(R.string.main_sort_name_asc)
@@ -374,83 +456,70 @@ fun MainScreen(
                             label = {
                                 Text(
                                     text = "${stringResource(R.string.main_sort_by)}: $sortLabel",
-                                    style = MaterialTheme.typography.labelMedium
+                                    style = MaterialTheme.typography.labelMediumEmphasized
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    painter = PixelGuardIcons.Outlined.Sort,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
                                 )
                             },
                             trailingIcon = {
                                 Icon(
-                                    imageVector = Icons.Default.ArrowDropDown,
+                                    painter = PixelGuardIcons.Outlined.ArrowDropDown,
                                     contentDescription = "Change Sort Order",
                                     modifier = Modifier.size(18.dp)
                                 )
                             },
-                            shape = RoundedCornerShape(12.dp)
+                            shape = MaterialTheme.shapes.medium
                         )
 
-                        DropdownMenu(
+                        val sortOptions = listOf(
+                            AppSortOrder.NAME_ASC to R.string.main_sort_name_asc,
+                            AppSortOrder.LOCKED_FIRST to R.string.main_sort_locked_first,
+                            AppSortOrder.CATEGORY to R.string.main_sort_category
+                        )
+
+                        DropdownMenuPopup(
                             expanded = sortMenuExpanded,
                             onDismissRequest = { sortMenuExpanded = false }
                         ) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.main_sort_name_asc)) },
-                                leadingIcon = {
-                                    if (prefs.appSortOrder == AppSortOrder.NAME_ASC) {
-                                        Icon(
-                                            imageVector = Icons.Default.Check,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    } else {
-                                        Spacer(modifier = Modifier.size(18.dp))
-                                    }
-                                },
-                                onClick = {
-                                    hapticManager.tapClick(prefs.isHapticsEnabled)
-                                    viewModel.setSortOrder(AppSortOrder.NAME_ASC)
-                                    sortMenuExpanded = false
+                            DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+                                MenuDefaults.DropdownMenuGroupLabel {
+                                    Text(
+                                        text = "Sort order",
+                                        style = MaterialTheme.typography.labelSmallEmphasized,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.main_sort_locked_first)) },
-                                leadingIcon = {
-                                    if (prefs.appSortOrder == AppSortOrder.LOCKED_FIRST) {
-                                        Icon(
-                                            imageVector = Icons.Default.Check,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    } else {
-                                        Spacer(modifier = Modifier.size(18.dp))
-                                    }
-                                },
-                                onClick = {
-                                    hapticManager.tapClick(prefs.isHapticsEnabled)
-                                    viewModel.setSortOrder(AppSortOrder.LOCKED_FIRST)
-                                    sortMenuExpanded = false
+                                sortOptions.forEachIndexed { idx, (order, labelRes) ->
+                                    val selected = prefs.appSortOrder == order
+                                    SelectableDropdownMenuItem(
+                                        selected = selected,
+                                        onClick = {
+                                            hapticManager.tapClick(prefs.isHapticsEnabled)
+                                            viewModel.setSortOrder(order)
+                                            sortMenuExpanded = false
+                                        },
+                                        text = { Text(stringResource(labelRes)) },
+                                        shapes = MenuDefaults.itemShape(idx, sortOptions.size),
+                                        leadingIcon = {
+                                            if (selected) {
+                                                Icon(
+                                                    painter = PixelGuardIcons.Outlined.Check,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            } else {
+                                                Spacer(modifier = Modifier.size(18.dp))
+                                            }
+                                        }
+                                    )
                                 }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.main_sort_category)) },
-                                leadingIcon = {
-                                    if (prefs.appSortOrder == AppSortOrder.CATEGORY) {
-                                        Icon(
-                                            imageVector = Icons.Default.Check,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    } else {
-                                        Spacer(modifier = Modifier.size(18.dp))
-                                    }
-                                },
-                                onClick = {
-                                    hapticManager.tapClick(prefs.isHapticsEnabled)
-                                    viewModel.setSortOrder(AppSortOrder.CATEGORY)
-                                    sortMenuExpanded = false
-                                }
-                            )
+                            }
                         }
                     }
                 }
@@ -460,7 +529,9 @@ fun MainScreen(
             item {
                 val categoryCounts = remember(allApps) { allApps.groupingBy { it.category }.eachCount() }
                 LazyRow(
-                    modifier = Modifier.testTag("filter_chips_row"),
+                    modifier = Modifier
+                        .testTag("filter_chips_row")
+                        .padding(vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     item {
@@ -476,14 +547,14 @@ fun MainScreen(
                                     fontWeight = if (isOnlyLocked) FontWeight.Bold else FontWeight.Medium
                                 )
                             },
+                            shapes = FilterChipDefaults.shapes(),
                             leadingIcon = {
                                 Icon(
-                                    imageVector = if (isOnlyLocked) Icons.Default.Lock else Icons.Default.LockOpen,
+                                    painter = if (isOnlyLocked) PixelGuardIcons.Filled.Lock else PixelGuardIcons.Outlined.LockOpen,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
-                            },
-                            shape = RoundedCornerShape(12.dp)
+                            }
                         )
                     }
                     item {
@@ -499,14 +570,14 @@ fun MainScreen(
                                     fontWeight = if (isOnlyCustomized) FontWeight.Bold else FontWeight.Medium
                                 )
                             },
+                            shapes = FilterChipDefaults.shapes(),
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Default.Tune,
+                                    painter = PixelGuardIcons.Outlined.Tune,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
-                            },
-                            shape = RoundedCornerShape(12.dp)
+                            }
                         )
                     }
                     item {
@@ -520,14 +591,14 @@ fun MainScreen(
                                 viewModel.onTagSelected(null)
                             },
                             label = { Text("All (${allApps.size})") },
+                            shapes = FilterChipDefaults.shapes(),
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Default.Apps,
+                                    painter = PixelGuardIcons.Outlined.Apps,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
-                            },
-                            shape = RoundedCornerShape(12.dp)
+                            }
                         )
                     }
                     items(userTags) { tag ->
@@ -541,14 +612,14 @@ fun MainScreen(
                                 viewModel.onTagSelected(if (selectedTag == tag) null else tag)
                             },
                             label = { Text("#$tag ($count)") },
+                            shapes = FilterChipDefaults.shapes(),
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.Label,
+                                    painter = PixelGuardIcons.Filled.Label,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
-                            },
-                            shape = RoundedCornerShape(12.dp)
+                            }
                         )
                     }
                     item {
@@ -565,24 +636,18 @@ fun MainScreen(
                             },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Default.Add,
+                                    painter = PixelGuardIcons.Outlined.Add,
                                     contentDescription = "New Tag",
                                     modifier = Modifier.size(16.dp)
                                 )
                             },
-                            shape = RoundedCornerShape(12.dp)
+                            shape = MaterialTheme.shapes.medium
                         )
                     }
                     items(AppCategory.values()) { category ->
                         val count = categoryCounts[category] ?: 0
                         if (count > 0) {
-                            val catIcon = when (category) {
-                                AppCategory.FINANCIAL -> Icons.Default.AccountBalance
-                                AppCategory.SOCIAL -> Icons.Default.ChatBubble
-                                AppCategory.SENSITIVE -> Icons.Default.PhotoLibrary
-                                AppCategory.SYSTEM -> Icons.Default.Settings
-                                AppCategory.OTHER -> Icons.Default.Apps
-                            }
+                            val catIconRes = category.iconRes(filled = selectedCategory == category)
                             FilterChip(
                                 selected = selectedCategory == category,
                                 onClick = {
@@ -590,14 +655,14 @@ fun MainScreen(
                                     viewModel.onCategorySelected(category)
                                 },
                                 label = { Text("${category.displayName} ($count)") },
+                                shapes = FilterChipDefaults.shapes(),
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = catIcon,
+                                        painter = painterResource(catIconRes),
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp)
                                     )
-                                },
-                                shape = RoundedCornerShape(12.dp)
+                                }
                             )
                         }
                     }
@@ -613,8 +678,10 @@ fun MainScreen(
                     val lockedInCategory = categoryApps.count { it.isLocked }
 
                     Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                        shape = MaterialTheme.shapes.large,
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                         )
@@ -639,46 +706,23 @@ fun MainScreen(
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
                                     text = "$lockedInCategory of ${categoryApps.size} protected",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
+                                    style = MaterialTheme.typography.bodyMediumEmphasized,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
 
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (lockedInCategory < categoryApps.size) {
-                                    FilledTonalButton(
-                                        onClick = {
-                                            hapticManager.tapClick(prefs.isHapticsEnabled)
-                                            viewModel.lockCategory(selectedCategory!!)
-                                        },
-                                        shape = RoundedCornerShape(10.dp),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.main_batch_lock_all),
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
+                            BatchLockButtonGroup(
+                                lockedInGroup = lockedInCategory,
+                                totalInGroup = categoryApps.size,
+                                onLockAll = {
+                                    hapticManager.tapClick(prefs.isHapticsEnabled)
+                                    viewModel.lockCategory(selectedCategory!!)
+                                },
+                                onUnlockAll = {
+                                    hapticManager.tapClick(prefs.isHapticsEnabled)
+                                    viewModel.unlockCategory(selectedCategory!!)
                                 }
-                                if (lockedInCategory > 0) {
-                                    OutlinedButton(
-                                        onClick = {
-                                            hapticManager.tapClick(prefs.isHapticsEnabled)
-                                            viewModel.unlockCategory(selectedCategory!!)
-                                        },
-                                        shape = RoundedCornerShape(10.dp),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.main_batch_unlock_all),
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-                                }
-                            }
+                            )
                         }
                     }
                 }
@@ -694,8 +738,10 @@ fun MainScreen(
                     val lockedInTag = tagApps.count { it.isLocked }
 
                     Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                        shape = MaterialTheme.shapes.large,
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                         )
@@ -720,8 +766,7 @@ fun MainScreen(
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
                                     text = "$lockedInTag of ${tagApps.size} in #$currentTag",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
+                                    style = MaterialTheme.typography.bodyMediumEmphasized,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
@@ -730,36 +775,25 @@ fun MainScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                if (lockedInTag < tagApps.size) {
-                                    FilledTonalButton(
-                                        onClick = {
-                                            hapticManager.tapClick(prefs.isHapticsEnabled)
-                                            viewModel.lockTag(currentTag)
-                                        },
-                                        shape = RoundedCornerShape(10.dp),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-                                    ) {
-                                        Text(text = stringResource(R.string.main_batch_lock_all), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                BatchLockButtonGroup(
+                                    lockedInGroup = lockedInTag,
+                                    totalInGroup = tagApps.size,
+                                    onLockAll = {
+                                        hapticManager.tapClick(prefs.isHapticsEnabled)
+                                        viewModel.lockTag(currentTag)
+                                    },
+                                    onUnlockAll = {
+                                        hapticManager.tapClick(prefs.isHapticsEnabled)
+                                        viewModel.unlockTag(currentTag)
                                     }
-                                }
-                                if (lockedInTag > 0) {
-                                    OutlinedButton(
-                                        onClick = {
-                                            hapticManager.tapClick(prefs.isHapticsEnabled)
-                                            viewModel.unlockTag(currentTag)
-                                        },
-                                        shape = RoundedCornerShape(10.dp),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-                                    ) {
-                                        Text(text = stringResource(R.string.main_batch_unlock_all), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                    }
-                                }
+                                )
                                 IconButton(
                                     onClick = { tagToDelete = currentTag },
+                                    shapes = IconButtonDefaults.shapes(),
                                     modifier = Modifier.size(32.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.DeleteOutline,
+                                        painter = PixelGuardIcons.Outlined.Delete,
                                         contentDescription = "Delete Tag",
                                         tint = MaterialTheme.colorScheme.error,
                                         modifier = Modifier.size(18.dp)
@@ -778,7 +812,7 @@ fun MainScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 16.dp),
-                        shape = RoundedCornerShape(24.dp),
+                        shape = MaterialTheme.shapes.extraLarge,
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
                         )
@@ -792,14 +826,14 @@ fun MainScreen(
                             Box(
                                 modifier = Modifier
                                     .size(56.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)),
+                                    .clip(PixelExpressiveShapes.shieldSoftBurstShape())
+                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = if (query.isNotBlank()) Icons.Default.Search
-                                        else if (isOnlyLocked) Icons.Default.LockOpen
-                                        else Icons.Default.Apps,
+                                    painter = if (query.isNotBlank()) PixelGuardIcons.Outlined.Search
+                                        else if (isOnlyLocked) PixelGuardIcons.Outlined.LockOpen
+                                        else PixelGuardIcons.Outlined.Apps,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(28.dp)
@@ -810,8 +844,7 @@ fun MainScreen(
                                 text = if (query.isNotBlank()) "No apps found for \"$query\""
                                     else if (isOnlyLocked) "No protected apps yet"
                                     else "No apps match this category",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.titleMediumEmphasized,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.height(6.dp))
@@ -829,10 +862,10 @@ fun MainScreen(
                                     hapticManager.tapClick(prefs.isHapticsEnabled)
                                     viewModel.resetFilters()
                                 },
-                                shape = RoundedCornerShape(12.dp)
+                                shapes = ButtonDefaults.shapes()
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Refresh,
+                                    painter = PixelGuardIcons.Outlined.Refresh,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -847,12 +880,12 @@ fun MainScreen(
                 }
             }
 
-            // Apps List with O(1) memory lookup & viewpool reuse
-            items(
+            // Apps List with O(1) memory lookup & SegmentedListItem group styling
+            itemsIndexed(
                 items = apps,
-                key = { it.packageName },
-                contentType = { "app_item" }
-            ) { app ->
+                key = { _, app -> app.packageName },
+                contentType = { _, _ -> "app_item" }
+            ) { index, app ->
                 val appGraceSeconds = graceMap[app.packageName]
                 val isPinOnly = remember(prefs.pinOnlyPackagesJson, app.packageName) {
                     prefs.isPinOnly(app.packageName)
@@ -862,6 +895,8 @@ fun MainScreen(
                 }
                 AppListItem(
                     app = app,
+                    index = index,
+                    totalCount = apps.size,
                     isAnimationsEnabled = effectiveAnimations,
                     isPerAppGraceEnabled = prefs.isPerAppGraceEnabled,
                     appGraceSeconds = appGraceSeconds,
@@ -897,12 +932,16 @@ fun MainScreen(
         val isNotifMaskedActive = remember(prefs.notificationExemptPackagesJson, prefs.isNotificationShieldEnabled, target.packageName) {
             prefs.isNotificationMasked(target.packageName)
         }
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+        )
 
         ModalBottomSheet(
             onDismissRequest = { selectedAppForProfile = null },
             sheetState = sheetState,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            shape = MaterialTheme.shapes.extraLarge,
+            dragHandle = { BottomSheetDefaults.DragHandle() },
             containerColor = MaterialTheme.colorScheme.surface
         ) {
             AppSecurityProfileSheetContent(
@@ -991,6 +1030,7 @@ fun MainScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AppSecurityProfileSheetContent(
     target: AppItem,
@@ -1038,7 +1078,7 @@ fun AppSecurityProfileSheetContent(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Lock,
+                        painter = PixelGuardIcons.Filled.Lock,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimaryContainer
                     )
@@ -1095,13 +1135,7 @@ fun AppSecurityProfileSheetContent(
                         modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val catIcon = when (target.category) {
-                            AppCategory.FINANCIAL -> Icons.Default.AccountBalance
-                            AppCategory.SOCIAL -> Icons.Default.ChatBubble
-                            AppCategory.SENSITIVE -> Icons.Default.PhotoLibrary
-                            AppCategory.SYSTEM -> Icons.Default.Settings
-                            AppCategory.OTHER -> Icons.Default.Apps
-                        }
+                        val catIconRes = target.category.iconRes(filled = true)
                         Box(
                             modifier = Modifier
                                 .size(36.dp)
@@ -1110,7 +1144,7 @@ fun AppSecurityProfileSheetContent(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = catIcon,
+                                painter = painterResource(catIconRes),
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp)
@@ -1135,51 +1169,58 @@ fun AppSecurityProfileSheetContent(
                         var categoryMenuExpanded by remember { mutableStateOf(false) }
                         AssistChip(
                             onClick = { categoryMenuExpanded = true },
-                            label = { Text("Change ▾", style = MaterialTheme.typography.labelMedium) },
-                            shape = RoundedCornerShape(10.dp)
+                            label = { Text("Change ▾", style = MaterialTheme.typography.labelMediumEmphasized) },
+                            shape = MaterialTheme.shapes.small
                         )
 
-                        DropdownMenu(
+                        DropdownMenuPopup(
                             expanded = categoryMenuExpanded,
                             onDismissRequest = { categoryMenuExpanded = false }
                         ) {
-                            AppCategory.values().forEach { cat ->
-                                DropdownMenuItem(
-                                    text = { Text(cat.displayName) },
-                                    leadingIcon = {
-                                        if (target.category == cat) {
-                                            Icon(
-                                                imageVector = Icons.Default.Check,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        } else {
-                                            Spacer(modifier = Modifier.size(18.dp))
+                            val categories = AppCategory.values()
+                            DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 2)) {
+                                categories.forEachIndexed { idx, cat ->
+                                    val selected = target.category == cat
+                                    SelectableDropdownMenuItem(
+                                        selected = selected,
+                                        onClick = {
+                                            categoryMenuExpanded = false
+                                            onSelectCategory(cat)
+                                        },
+                                        text = { Text(cat.displayName) },
+                                        shapes = MenuDefaults.itemShape(idx, categories.size),
+                                        leadingIcon = {
+                                            if (selected) {
+                                                Icon(
+                                                    painter = PixelGuardIcons.Outlined.Check,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            } else {
+                                                Spacer(modifier = Modifier.size(18.dp))
+                                            }
                                         }
+                                    )
+                                }
+                            }
+                            DropdownMenuGroup(shapes = MenuDefaults.groupShape(1, 2)) {
+                                DropdownMenuItem(
+                                    text = { Text("Reset to Default", color = MaterialTheme.colorScheme.error) },
+                                    leadingIcon = {
+                                        Icon(
+                                            painter = PixelGuardIcons.Outlined.Refresh,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.size(18.dp)
+                                        )
                                     },
                                     onClick = {
                                         categoryMenuExpanded = false
-                                        onSelectCategory(cat)
+                                        onSelectCategory(null)
                                     }
                                 )
                             }
-                            HorizontalDivider()
-                            DropdownMenuItem(
-                                text = { Text("Reset to Default", color = MaterialTheme.colorScheme.error) },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.Refresh,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.error,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                },
-                                onClick = {
-                                    categoryMenuExpanded = false
-                                    onSelectCategory(null)
-                                }
-                            )
                         }
                     }
                 }
@@ -1208,7 +1249,7 @@ fun AppSecurityProfileSheetContent(
                             label = { Text("#$tag", style = MaterialTheme.typography.labelSmall) },
                             trailingIcon = {
                                 Icon(
-                                    imageVector = Icons.Default.Close,
+                                    painter = PixelGuardIcons.Outlined.Close,
                                     contentDescription = "Remove tag",
                                     modifier = Modifier.size(14.dp)
                                 )
@@ -1223,7 +1264,7 @@ fun AppSecurityProfileSheetContent(
                             label = { Text("+ Add Tag", style = MaterialTheme.typography.labelSmall) },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Default.Add,
+                                    painter = PixelGuardIcons.Outlined.Add,
                                     contentDescription = null,
                                     modifier = Modifier.size(14.dp)
                                 )
@@ -1267,103 +1308,85 @@ fun AppSecurityProfileSheetContent(
             // Advanced Security Settings Section
             Text(
                 text = "Security Rules",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleSmallEmphasized,
                 color = MaterialTheme.colorScheme.primary
             )
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Require Master PIN Only (Bypass Biometrics)
-            Card(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (isPinOnlyActive)
-                        MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f)
-                    else
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-                )
+                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.15f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Key,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Always Ask for Passcode",
-                            fontWeight = FontWeight.SemiBold,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
+                SegmentedListItem(
+                    checked = isPinOnlyActive,
+                    onCheckedChange = onTogglePinOnly,
+                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2),
+                    colors = ListItemDefaults.segmentedColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        selectedContainerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)
+                    ),
+                    leadingContent = {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(PixelExpressiveShapes.securityCrestShape())
+                                .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.15f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = PixelGuardIcons.Filled.Key,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    },
+                    supportingContent = {
                         Text(
                             text = "Skip fingerprint and face unlock; always ask for your passcode.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = isPinOnlyActive,
+                            onCheckedChange = null
+                        )
                     }
-                    Switch(
-                        checked = isPinOnlyActive,
-                        onCheckedChange = onTogglePinOnly
+                ) {
+                    Text(
+                        text = "Always Ask for Passcode",
+                        style = MaterialTheme.typography.bodyMediumEmphasized
                     )
                 }
-            }
 
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Notification Shield Masking Toggle
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (isNotifMaskedActive && isGlobalNotifShieldEnabled)
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-                    else
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-                )
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Notifications,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Hide Notification Previews",
-                            fontWeight = FontWeight.SemiBold,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
+                SegmentedListItem(
+                    checked = isNotifMaskedActive && isGlobalNotifShieldEnabled,
+                    onCheckedChange = onToggleNotifMasking,
+                    enabled = isGlobalNotifShieldEnabled,
+                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2),
+                    colors = ListItemDefaults.segmentedColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                    ),
+                    leadingContent = {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(PixelExpressiveShapes.securityCrestShape())
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = PixelGuardIcons.Filled.Notifications,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    },
+                    supportingContent = {
                         Text(
                             text = if (!isGlobalNotifShieldEnabled)
                                 "Notification Privacy is turned off in Settings"
@@ -1372,11 +1395,18 @@ fun AppSecurityProfileSheetContent(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = isNotifMaskedActive,
+                            enabled = isGlobalNotifShieldEnabled,
+                            onCheckedChange = null
+                        )
                     }
-                    Switch(
-                        checked = isNotifMaskedActive,
-                        enabled = isGlobalNotifShieldEnabled,
-                        onCheckedChange = onToggleNotifMasking
+                ) {
+                    Text(
+                        text = "Hide Notification Previews",
+                        style = MaterialTheme.typography.bodyMediumEmphasized
                     )
                 }
             }
@@ -1386,7 +1416,7 @@ fun AppSecurityProfileSheetContent(
             // Re-lock Timeout (Grace Period) Section
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    imageVector = Icons.Default.Timer,
+                    painter = PixelGuardIcons.Filled.Timer,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(18.dp)
@@ -1394,8 +1424,7 @@ fun AppSecurityProfileSheetContent(
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = "When to Lock This App",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleSmallEmphasized,
                     color = MaterialTheme.colorScheme.primary
                 )
             }
@@ -1418,22 +1447,38 @@ fun AppSecurityProfileSheetContent(
             )
 
             LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 4.dp)
             ) {
-                items(graceOptions) { (sec, details) ->
+                itemsIndexed(graceOptions) { idx, (sec, details) ->
                     val (chipLabel, _) = details
-                    FilterChip(
-                        selected = currentSec == sec,
-                        onClick = { onSelectGraceSeconds(sec) },
-                        label = { Text(chipLabel, fontWeight = if (currentSec == sec) FontWeight.Bold else FontWeight.Normal) },
-                        leadingIcon = if (currentSec == sec) {
-                            { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(14.dp)) }
-                        } else null,
-                        shape = RoundedCornerShape(10.dp)
-                    )
+                    val selected = currentSec == sec
+                    val toggleShapes = when (idx) {
+                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        graceOptions.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                    }
+                    FilledTonalToggleButton(
+                        checked = selected,
+                        onCheckedChange = { onSelectGraceSeconds(sec) },
+                        shapes = toggleShapes,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        if (selected) {
+                            Icon(
+                                painter = PixelGuardIcons.Outlined.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                        }
+                        Text(
+                            text = chipLabel,
+                            style = if (selected) MaterialTheme.typography.labelMediumEmphasized else MaterialTheme.typography.labelMedium
+                        )
+                    }
                 }
             }
 
@@ -1509,7 +1554,7 @@ fun AddTagToAppDialog(
                         inputError = null
                     },
                     placeholder = { Text("Tag name (e.g. Work)") },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.Label, contentDescription = null) },
+                    leadingIcon = { Icon(painter = PixelGuardIcons.Outlined.Label, contentDescription = null) },
                     singleLine = true,
                     isError = inputError != null,
                     supportingText = inputError?.let { { Text(it, color = MaterialTheme.colorScheme.error) } }
@@ -1566,7 +1611,7 @@ fun CreateTagDialog(
                         tagError = null
                     },
                     placeholder = { Text("Tag name (e.g. Work)") },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.Label, contentDescription = null) },
+                    leadingIcon = { Icon(painter = PixelGuardIcons.Outlined.Label, contentDescription = null) },
                     singleLine = true,
                     isError = tagError != null,
                     supportingText = tagError?.let { { Text(it, color = MaterialTheme.colorScheme.error) } }
@@ -1621,13 +1666,10 @@ fun SecurityHealthGaugeCard(
         else ((lockedSensitiveCount.toFloat() / sensitiveApps.size) * 100).toInt()
     }
 
-    val animatedAngle by animateFloatAsState(
-        targetValue = securityPercentage * 3.6f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioLowBouncy,
-            stiffness = Spring.StiffnessLow
-        ),
-        label = "gauge_angle"
+    val animatedProgress by animateFloatAsState(
+        targetValue = securityPercentage / 100f,
+        animationSpec = MaterialTheme.motionScheme.slowEffectsSpec(),
+        label = "gauge_progress"
     )
 
     val amberColor = MaterialTheme.semanticColors.amber
@@ -1640,8 +1682,10 @@ fun SecurityHealthGaugeCard(
     val trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        shape = MaterialTheme.shapes.largeIncreased,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
         )
@@ -1649,36 +1693,30 @@ fun SecurityHealthGaugeCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Compact Circular Progress Gauge (54dp)
+            // Material 3 1.5.0 CircularWavyProgressIndicator Score Gauge (62dp)
             Box(
-                modifier = Modifier.size(54.dp),
+                modifier = Modifier.size(62.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Canvas(modifier = Modifier.size(54.dp)) {
-                    val strokeWidth = 6.dp.toPx()
-                    drawArc(
-                        color = trackColor,
-                        startAngle = -90f,
-                        sweepAngle = 360f,
-                        useCenter = false,
-                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-                    )
-                    drawArc(
-                        color = gaugeColor,
-                        startAngle = -90f,
-                        sweepAngle = animatedAngle,
-                        useCenter = false,
-                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-                    )
-                }
+                CircularWavyProgressIndicator(
+                    progress = { animatedProgress },
+                    modifier = Modifier.size(62.dp),
+                    color = gaugeColor,
+                    trackColor = trackColor,
+                    amplitude = if (isAnimationsEnabled) {
+                        WavyProgressIndicatorDefaults.indicatorAmplitude
+                    } else {
+                        { 0f }
+                    }
+                )
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = "$securityPercentage%",
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelLargeEmphasized,
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -1703,8 +1741,7 @@ fun SecurityHealthGaugeCard(
 
                 Text(
                     text = statusText,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMediumEmphasized,
                     color = gaugeColor
                 )
 
@@ -1720,7 +1757,7 @@ fun SecurityHealthGaugeCard(
                     Spacer(modifier = Modifier.height(4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = Icons.Default.WarningAmber,
+                            painter = PixelGuardIcons.Filled.Warning,
                             contentDescription = null,
                             tint = amberColor,
                             modifier = Modifier.size(13.dp)
@@ -1737,7 +1774,7 @@ fun SecurityHealthGaugeCard(
                     Spacer(modifier = Modifier.height(4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = Icons.Default.CheckCircle,
+                            painter = PixelGuardIcons.Filled.CheckCircle,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(13.dp)
@@ -1755,27 +1792,26 @@ fun SecurityHealthGaugeCard(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            // Inline Compact Action Buttons
+            // Expressive Morphing Action Buttons
             Column(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Button(
                     onClick = onProtectSensitive,
-                    shape = RoundedCornerShape(12.dp),
+                    shapes = ButtonDefaults.shapes(),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Shield,
+                        painter = PixelGuardIcons.Filled.Shield,
                         contentDescription = null,
                         modifier = Modifier.size(14.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = if (unprotectedSensitiveCount > 0) "Lock Critical" else "Protect Sensitive",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
+                        style = MaterialTheme.typography.labelMediumEmphasized
                     )
                 }
 
@@ -1784,7 +1820,7 @@ fun SecurityHealthGaugeCard(
 
                     OutlinedButton(
                         onClick = { showUnlockConfirmDialog = true },
-                        shape = RoundedCornerShape(10.dp),
+                        shapes = ButtonDefaults.shapes(),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
                     ) {
@@ -1798,7 +1834,7 @@ fun SecurityHealthGaugeCard(
                     if (showUnlockConfirmDialog) {
                         AlertDialog(
                             onDismissRequest = { showUnlockConfirmDialog = false },
-                            title = { Text("Unlock All Apps?", fontWeight = FontWeight.Bold) },
+                            title = { Text("Unlock All Apps?", style = MaterialTheme.typography.titleLargeEmphasized) },
                             text = { Text("This will disarm locking on all $lockedCount protected applications.") },
                             confirmButton = {
                                 Button(
@@ -1806,13 +1842,17 @@ fun SecurityHealthGaugeCard(
                                         showUnlockConfirmDialog = false
                                         onUnlockAll()
                                     },
+                                    shapes = ButtonDefaults.shapes(),
                                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                                 ) {
                                     Text("Confirm")
                                 }
                             },
                             dismissButton = {
-                                TextButton(onClick = { showUnlockConfirmDialog = false }) {
+                                TextButton(
+                                    onClick = { showUnlockConfirmDialog = false },
+                                    shapes = ButtonDefaults.shapes()
+                                ) {
                                     Text("Cancel")
                                 }
                             }
@@ -1824,10 +1864,91 @@ fun SecurityHealthGaugeCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun BatchLockButtonGroup(
+    lockedInGroup: Int,
+    totalInGroup: Int,
+    onLockAll: () -> Unit,
+    onUnlockAll: () -> Unit
+) {
+    val showLock = lockedInGroup < totalInGroup
+    val showUnlock = lockedInGroup > 0
+    if (!showLock && !showUnlock) return
+
+    val lockLabel = stringResource(R.string.main_batch_lock_all)
+    val unlockLabel = stringResource(R.string.main_batch_unlock_all)
+
+    ButtonGroup(
+        overflowIndicator = { menuState ->
+            ButtonGroupDefaults.OverflowIndicator(menuState = menuState)
+        }
+    ) {
+        if (showLock) {
+            customItem(
+                buttonGroupContent = {
+                    val interactionSource = remember { MutableInteractionSource() }
+                    FilledTonalButton(
+                        onClick = onLockAll,
+                        shapes = ButtonDefaults.shapes(),
+                        interactionSource = interactionSource,
+                        modifier = Modifier.animateWidth(interactionSource),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = lockLabel,
+                            style = MaterialTheme.typography.labelMediumEmphasized
+                        )
+                    }
+                },
+                menuContent = { menuState ->
+                    DropdownMenuItem(
+                        text = { Text(lockLabel) },
+                        onClick = {
+                            menuState.dismiss()
+                            onLockAll()
+                        }
+                    )
+                }
+            )
+        }
+        if (showUnlock) {
+            customItem(
+                buttonGroupContent = {
+                    val interactionSource = remember { MutableInteractionSource() }
+                    OutlinedButton(
+                        onClick = onUnlockAll,
+                        shapes = ButtonDefaults.shapes(),
+                        interactionSource = interactionSource,
+                        modifier = Modifier.animateWidth(interactionSource),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = unlockLabel,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                },
+                menuContent = { menuState ->
+                    DropdownMenuItem(
+                        text = { Text(unlockLabel) },
+                        onClick = {
+                            menuState.dismiss()
+                            onUnlockAll()
+                        }
+                    )
+                }
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AppListItem(
     app: AppItem,
+    index: Int,
+    totalCount: Int,
     isAnimationsEnabled: Boolean,
     isPerAppGraceEnabled: Boolean,
     appGraceSeconds: Int?,
@@ -1900,7 +2021,7 @@ fun AppListItem(
                     SwipeToDismissBoxValue.StartToEnd -> {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                imageVector = if (app.isLocked) Icons.Default.LockOpen else Icons.Default.Lock,
+                                painter = if (app.isLocked) PixelGuardIcons.Outlined.LockOpen else PixelGuardIcons.Filled.Lock,
                                 contentDescription = null,
                                 tint = if (app.isLocked) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(22.dp)
@@ -1924,7 +2045,7 @@ fun AppListItem(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Icon(
-                                imageVector = Icons.Default.Timer,
+                                painter = PixelGuardIcons.Filled.Timer,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.tertiary,
                                 modifier = Modifier.size(22.dp)
@@ -1936,173 +2057,166 @@ fun AppListItem(
             }
         }
     ) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onOpenProfile() },
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = if (app.isLocked)
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.24f)
-                else
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f)
-            ),
-            border = if (app.isLocked)
-                BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f))
-            else null
-        ) {
-            Row(
-                modifier = Modifier
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
-                    .fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // App Icon
+        val segmentedShapes = ListItemDefaults.segmentedShapes(index = index, count = totalCount)
+        val segmentedColors = ListItemDefaults.segmentedColors(
+            containerColor = if (app.isLocked)
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
+            else
+                MaterialTheme.colorScheme.surfaceContainerLow
+        )
+        SegmentedListItem(
+            onClick = onOpenProfile,
+            shapes = segmentedShapes,
+            colors = segmentedColors,
+            verticalAlignment = Alignment.CenterVertically,
+            leadingContent = {
                 if (app.iconBitmap != null) {
                     Image(
                         bitmap = app.iconBitmap.asImageBitmap(),
                         contentDescription = app.appName,
                         modifier = Modifier
                             .size(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(MaterialTheme.shapes.medium)
                     )
                 } else {
                     Box(
                         modifier = Modifier
                             .size(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(MaterialTheme.shapes.medium)
                             .background(MaterialTheme.colorScheme.surfaceVariant),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Lock,
+                            painter = PixelGuardIcons.Filled.Lock,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = app.appName,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = app.category.displayName,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (app.customTags.isNotEmpty()) {
-                            app.customTags.take(2).forEach { tag ->
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f))
-                                        .padding(horizontal = 4.dp, vertical = 1.dp)
-                                ) {
-                                    Text(
-                                        text = "#$tag",
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                                    )
-                                }
-                            }
-                            if (app.customTags.size > 2) {
-                                Text(
-                                    text = "+${app.customTags.size - 2}",
-                                    fontSize = 9.sp,
-                                    color = MaterialTheme.colorScheme.outline
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Status indicators when app is locked
-                if (app.isLocked) {
-                    val graceBadge = when (appGraceSeconds) {
-                        null -> "Default"
-                        com.pixelguard.applock.domain.usecase.SessionManager.GRACE_UNTIL_SCREEN_OFF -> "Screen Off"
-                        0 -> "0s"
-                        30 -> "30s"
-                        60 -> "1m"
-                        300 -> "5m"
-                        900 -> "15m"
-                        else -> "${appGraceSeconds}s"
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(
-                                if (isPinOnly) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f)
-                                else if (appGraceSeconds != null) MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
-                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                            )
-                            .padding(horizontal = 7.dp, vertical = 3.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (isPinOnly) {
-                                Icon(
-                                    imageVector = Icons.Default.Key,
-                                    contentDescription = "PIN Only",
-                                    modifier = Modifier.size(11.dp),
-                                    tint = MaterialTheme.colorScheme.tertiary
-                                )
-                                Spacer(modifier = Modifier.width(3.dp))
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Default.Timer,
-                                    contentDescription = "Timeout",
-                                    modifier = Modifier.size(11.dp),
-                                    tint = if (appGraceSeconds != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-                                )
-                                Spacer(modifier = Modifier.width(3.dp))
-                            }
-                            Text(
-                                text = if (isPinOnly && isPerAppGraceEnabled && appGraceSeconds != null) "PIN • $graceBadge ›"
-                                    else if (isPinOnly) "PIN ›"
-                                    else "$graceBadge ›",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isPinOnly) MaterialTheme.colorScheme.tertiary
-                                    else if (appGraceSeconds != null) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.outline
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(6.dp))
-                }
-
-                IconButton(
-                    onClick = onToggle,
-                    modifier = Modifier.size(44.dp)
+            },
+            supportingContent = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(
-                        imageVector = if (app.isLocked) Icons.Default.Lock else Icons.Default.LockOpen,
-                        contentDescription = if (app.isLocked) "Locked" else "Unlocked",
-                        tint = if (app.isLocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                        modifier = if (isAnimationsEnabled) {
-                            Modifier
-                                .offset(y = shackleOffset)
-                                .graphicsLayer {
-                                    scaleX = lockScale
-                                    scaleY = lockScale
-                                    rotationZ = shackleRotation
-                                }
-                        } else Modifier
+                    Text(
+                        text = app.category.displayName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (app.customTags.isNotEmpty()) {
+                        app.customTags.take(2).forEach { tag ->
+                            Box(
+                                modifier = Modifier
+                                    .clip(MaterialTheme.shapes.extraSmall)
+                                    .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f))
+                                    .padding(horizontal = 4.dp, vertical = 1.dp)
+                            ) {
+                                Text(
+                                    text = "#$tag",
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            }
+                        }
+                        if (app.customTags.size > 2) {
+                            Text(
+                                text = "+${app.customTags.size - 2}",
+                                fontSize = 9.sp,
+                                color = MaterialTheme.colorScheme.outline
+                            )
+                        }
+                    }
+                }
+            },
+            trailingContent = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (app.isLocked) {
+                        val graceBadge = when (appGraceSeconds) {
+                            null -> "Default"
+                            com.pixelguard.applock.domain.usecase.SessionManager.GRACE_UNTIL_SCREEN_OFF -> "Screen Off"
+                            0 -> "0s"
+                            30 -> "30s"
+                            60 -> "1m"
+                            300 -> "5m"
+                            900 -> "15m"
+                            else -> "${appGraceSeconds}s"
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .clip(MaterialTheme.shapes.small)
+                                .background(
+                                    if (isPinOnly) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f)
+                                    else if (appGraceSeconds != null) MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
+                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                )
+                                .padding(horizontal = 7.dp, vertical = 3.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (isPinOnly) {
+                                    Icon(
+                                        painter = PixelGuardIcons.Filled.Key,
+                                        contentDescription = "PIN Only",
+                                        modifier = Modifier.size(11.dp),
+                                        tint = MaterialTheme.colorScheme.tertiary
+                                    )
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                } else {
+                                    Icon(
+                                        painter = PixelGuardIcons.Filled.Timer,
+                                        contentDescription = "Timeout",
+                                        modifier = Modifier.size(11.dp),
+                                        tint = if (appGraceSeconds != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                                    )
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                }
+                                Text(
+                                    text = if (isPinOnly && isPerAppGraceEnabled && appGraceSeconds != null) "PIN • $graceBadge ›"
+                                        else if (isPinOnly) "PIN ›"
+                                        else "$graceBadge ›",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isPinOnly) MaterialTheme.colorScheme.tertiary
+                                        else if (appGraceSeconds != null) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.outline
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                    }
+
+                    IconButton(
+                        onClick = onToggle,
+                        shapes = IconButtonDefaults.shapes(),
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        Icon(
+                            painter = if (app.isLocked) PixelGuardIcons.Filled.Lock else PixelGuardIcons.Outlined.LockOpen,
+                            contentDescription = if (app.isLocked) "Locked" else "Unlocked",
+                            tint = if (app.isLocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                            modifier = if (isAnimationsEnabled) {
+                                Modifier
+                                    .offset(y = shackleOffset)
+                                    .graphicsLayer {
+                                        scaleX = lockScale
+                                        scaleY = lockScale
+                                        rotationZ = shackleRotation
+                                    }
+                            } else Modifier
+                        )
+                    }
                 }
             }
+        ) {
+            Text(
+                text = app.appName,
+                style = MaterialTheme.typography.titleMediumEmphasized,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

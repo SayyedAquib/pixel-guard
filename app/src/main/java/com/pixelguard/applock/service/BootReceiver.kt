@@ -25,7 +25,7 @@ class BootReceiver : BroadcastReceiver() {
             AppLockForegroundService.start(context)
 
             // 3. PG-SEC-12: Use goAsync() for background lockout synchronization
-            val pendingResult = goAsync()
+            val pendingResult: PendingResult? = goAsync()
             CoroutineScope(Dispatchers.IO).launch {
                 try {
                     val dataStore = PreferencesDataStore(context)
@@ -49,7 +49,7 @@ class BootReceiver : BroadcastReceiver() {
                     }
                 } catch (_: Exception) {
                 } finally {
-                    pendingResult.finish()
+                    pendingResult?.finish()
                 }
             }
         }

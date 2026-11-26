@@ -1992,6 +1992,40 @@ An in-depth UI layer trace in `LockOverlayScreen.kt` and `MainViewModel.kt` unco
 - **Strict Rate-Limit Defense Preserved**: When a legitimate lockout occurs (`currentLockout > 0`), the countdown banner and disabled buttons function exactly as designed.
 - **Accurate Attempt Accounting**: Wrong PIN attempts are incremented strictly once per user submission.
 
+---
+
+## ADR 066: Material 3 1.5.0 Expressive Design System, Material Symbols Rounded Migration & Snapshot Persistence Hardening
+### Date
+2026-11-26
+### Status
+Accepted
+### Context
+To modernize Pixel Guard with the stable **Compose Material 3 1.5.0** release (`androidx.compose:compose-bom:2026.11.01`, `material3:1.5.0`, `material3-ripple:1.5.0`), the project required:
+1. Upgrading the build toolchain to Gradle `9.6.0`, AGP `9.5.3` (removing legacy `kotlin-android` in favor of AGP 9 built-in Kotlin), Kotlin `2.3.20`, and `compileSdk 37.1` while eliminating the heavy `androidx.compose.material:material-icons-extended` dependency.
+2. Adopting M3 1.5.0 expressive components, shapes, 30 typography scales (`*Emphasized`), `MotionScheme`, and `LocalRippleThemeConfiguration`.
+3. Resolving three correctness issues uncovered during full verification:
+   - **`const val` on AGP 9 `nonFinalResIds`**: `R.drawable.*` fields are non-final under AGP 9, triggering Kotlin 2.3.20 IR `IrConstOnlyNecessaryTransformer` errors if placed in `const val`.
+   - **`ListItemDefaults.segmentedShapes(index = 0, count = 2)` in `IntruderRecordCard`**: Asymmetric segmented corner shape morphing inside `IntruderLogsScreen`'s `SegmentedListItem` prevented pointer press events from reaching `CombinedClickableNode` and trailing `IconButton` children in Robolectric UI tests (`singleRecordDelete_removesTargetRecord`).
+   - **Async Snapshot Persistence Race & Compose 1.13 Lint Rules**: `BootReceiver` needed nullable `goAsync()` handling under Robolectric; `AppLockRepositoryImpl` only updated `SecuritySnapshotManager` asynchronously in `repoScope`, racing `AppLockForegroundServiceTest.coldStart_loadsSecuritySnapshotImmediatelyOnCreate`; Compose 1.13 lint flagged `NonObservableLocale` and `LocalContextGetResourceValueCall`.
+
+### Decision
+1. **Material 3 1.5.0 Expressive Theme & Iconography**:
+   - Added [`Shape.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com/pixelguard/applock/ui/theme/Shape.kt) (`PixelGuardShapes` 8-tier `Shapes` + `PixelExpressiveShapes` with `MaterialShapes.Cookie9Sided`, `SoftBurst`, `Clover4Leaf`, `Gem`, `Pill`, `Slanted`, `LoadingPolygons`).
+   - Upgraded [`Type.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com/pixelguard/applock/ui/theme/Type.kt) (all 30 styles: 15 baseline + 15 `*Emphasized` with `"tnum"` tabular figures) and [`Color.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com/pixelguard/applock/ui/theme/Color.kt) (full Light/Dark surface ramp).
+   - Configured `MaterialExpressiveTheme`, `MotionScheme.expressive()`/`standard()`, and `LocalRippleThemeConfiguration provides RippleDefaults.InsetFocusRingThemeConfiguration` in [`Theme.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com/pixelguard/applock/ui/theme/Theme.kt).
+   - Replaced all `Icons.*` with [`PixelGuardIcons.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com/pixelguard/applock/ui/theme/PixelGuardIcons.kt) (`val` `@DrawableRes` entries for AGP 9 compatibility) backed by 83 bundled `ic_ms_*.xml` Material Symbols Rounded vector assets.
+2. **Screen-Wide Component Modernization**:
+   - Migrated all screens and modals to `TopAppBar` with `subtitle`, `MediumFlexibleTopAppBar`, `CircularWavyProgressIndicator`, `LinearWavyProgressIndicator`, `ContainedLoadingIndicator`, `LoadingIndicator`, `DropdownMenuPopup`/`DropdownMenuGroup`/`SelectableDropdownMenuItem`, `ButtonGroup`, `FloatingActionButtonMenu`/`ToggleFloatingActionButton`, `HorizontalFloatingToolbar`, `SegmentedListItem`, `nonInteractiveScrollbar`, `TimePickerDialog`/`TimePicker`, `rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))`, and shape-morphing buttons (`ButtonDefaults.shapes()`, `IconButtonDefaults.shapes()`, `FilterChipDefaults.shapes()`).
+   - Used `ListItemDefaults.shapes()` + `ListItemDefaults.SegmentedGap` in `IntruderLogsScreen`'s `IntruderRecordCard` so trailing delete `IconButton` clicks work reliably alongside card clicks.
+3. **Persistence, Receiver & Lint Hardening**:
+   - Extracted `toSecuritySnapshot()` and `persistSnapshotNow()` in `AppLockRepositoryImpl.kt` so lock/preference mutations flush `SecuritySnapshotManager` synchronously before returning.
+   - Guarded `BootReceiver`'s `goAsync()` return value as nullable `PendingResult?` for Robolectric compatibility.
+   - Switched `IntruderLogsScreen` date formatting to `LocalLocale.current.platformLocale` (`NonObservableLocale` clean) and captured `stringResource()` values in `OnboardingScreen` (`LocalContextGetResourceValueCall` clean).
+
+### Consequences
+- **Zero External Icon Bloat**: Removed `material-icons-extended`; production release APK size stays compact at **5.64 MB** (`5,917,992` bytes) with R8 minification & resource shrinking.
+- **Full Suite & Lint Pass**: All **208** unit & Robolectric Compose UI tests across **17** suites pass (`0` failures, `0` errors), `lintDebug` passes with `0` errors, and `assembleRelease` deploys and runs cleanly on Pixel 9 (`53201VDAQ00067`).
+
 
 
 

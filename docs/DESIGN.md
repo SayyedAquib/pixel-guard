@@ -1,7 +1,7 @@
 # Design System
 
 ## Design Philosophy
-Pixel Guard is designed around **Google Material You (Material 3)** with a deep security and privacy aesthetic. The interface feels native to Google Pixel devices: tactile, ambient, and modern, using dynamic wallpaper extraction, fluid spring physics, glassmorphic elements, and rich haptic micro-interactions.
+Pixel Guard is designed around **Google Material 3 Expressive (`material3:1.5.0`)** and Material You with a deep security and privacy aesthetic. The interface feels native to Google Pixel devices: expressive shape-morphing, dynamic wallpaper extraction, wavy/contained progress indicators, Material Symbols Rounded iconography (`PixelGuardIcons`), `MotionScheme` spring physics, and rich haptic micro-interactions.
 
 ## Visual Direction
 - **Dual-Theme Support**: Native Material You implementation supporting both dynamic and static palettes across Light and Dark system modes.
@@ -47,18 +47,23 @@ $$\text{Luminance } L = 0.2126 \cdot R + 0.7152 \cdot G + 0.0722 \cdot B$$
 This mathematically guarantees $\ge 4.5:1$ contrast against any installed app's brand theme.
 
 ## Typography
-Defined in [`Type.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com/pixelguard/applock/ui/theme/Type.kt) adhering to Material 3 scale with **Tabular Figures (`fontFeatureSettings = "tnum"`)** enabled for stable numeric glyph spacing:
-- **Headline Large (`32sp / 40sp`, Bold)**: Screen titles (e.g., "Pixel Guard").
-- **Headline Medium (`26sp / 32sp`, SemiBold)**: Target app lock titles.
-- **Headline Small (`22sp / 28sp`, SemiBold)**: Sub-section headers.
-- **Title Large (`20sp / 26sp`, Medium)**: TopAppBar and section hero titles.
-- **Title Medium (`15sp / 22sp`, SemiBold)**: Settings row titles and list headers.
-- **Title Small (`14sp / 20sp`, SemiBold)**: Card titles and app list item names.
-- **Body Large (`16sp / 24sp`, Normal)**: Description copy and dialog paragraphs.
-- **Body Medium (`14sp / 20sp`, Normal)**: Standard explanatory copy.
-- **Body Small (`12sp / 16sp`, Normal)**: Secondary timestamps, categories, and helper notes (`tnum`).
-- **Label Medium (`12sp / 16sp`, Medium)**: Filter chips and inline controls.
-- **Label Small (`11sp / 14sp`, Bold)**: Badges (e.g., "Required", "Optional", "Active", `tnum`).
+Defined in [`Type.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com/pixelguard/applock/ui/theme/Type.kt) providing **all 30 Material 3 1.5.0 Typography styles** (15 baseline scales + 15 `*Emphasized` counterparts such as `headlineMediumEmphasized`, `titleLargeEmphasized`, `labelMediumEmphasized`) with **Tabular Figures (`fontFeatureSettings = "tnum"`)** enabled on numeric/timer/count scales:
+- **Headline Large (`32sp / 40sp`, Bold)** & **Emphasized**: Screen titles and lock headers.
+- **Headline Medium (`26sp / 32sp`, SemiBold)** & **Emphasized**: `TopAppBar` / `MediumFlexibleTopAppBar` headlines and lock screen titles.
+- **Headline Small (`22sp / 28sp`, SemiBold)** & **Emphasized**: Sub-section headers and empty state headlines.
+- **Title Large (`20sp / 26sp`, Medium)** & **Emphasized**: Sheet/dialog hero titles.
+- **Title Medium (`15sp / 22sp`, SemiBold)** & **Emphasized**: Settings card & row headers.
+- **Title Small (`14sp / 20sp`, SemiBold)** & **Emphasized**: `SegmentedListItem` titles and app list item names.
+- **Body Large / Medium / Small** & **Emphasized**: Descriptions, paragraphs, secondary timestamps, and metadata (`tnum`).
+- **Label Large / Medium / Small** & **Emphasized**: Connected buttons, `FilterChip`s, tooltips, and badges (`"Required"`, `"Optional"`, `"Active"`, `tnum`).
+
+## Iconography (`PixelGuardIcons`)
+- Migrated 100% off `material-icons-extended` to **83 bundled Material Symbols Rounded** vector drawables (`ic_ms_*.xml` outlined + `_filled` variants, auto-mirrored for directional glyphs `arrow_back`, `backspace`, `label`, `sort`).
+- Centralized in [`PixelGuardIcons.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com/pixelguard/applock/ui/theme/PixelGuardIcons.kt) (`Drawables`, `Outlined`, `Filled`).
+
+## Motion & Ripple
+- **`PixelAppLockTheme`** (`Theme.kt`) uses **`MaterialExpressiveTheme`** with `MotionScheme.expressive()` when animations are enabled (respecting both in-app animation toggle and OS `ANIMATOR_DURATION_SCALE`) and `MotionScheme.standard()` when reduced motion is active.
+- Provides `LocalRippleThemeConfiguration provides RippleDefaults.InsetFocusRingThemeConfiguration` (`material3-ripple:1.5.0`) across `MainActivity` and `LockActivity`.
 
 ## Spacing
 Standard 4dp/8dp grid system:
@@ -68,12 +73,11 @@ Standard 4dp/8dp grid system:
 - **`16dp` / `20dp`**: Screen horizontal edge gutters and dialog container padding.
 - **`24dp` / `32dp`**: Section separators and hero element vertical margins.
 
-## Border Radius
-- **Micro (`6dp` - `8dp`)**: Badges, status chips, and tiny inline buttons.
-- **Small (`10dp` - `12dp`)**: Filter chips, action buttons, AppListItem app icon clipping.
-- **Medium (`16dp` - `18dp`)**: Cards, list items, permission cards, Settings cards.
-- **Large (`24dp` - `28dp`)**: Search bar, modal bottom sheets.
-- **Full Circle (`CircleShape`)**: Biometric pulse rings, keypad tonal discs, icon containers.
+## Border Radius & Expressive Shapes
+Defined in [`Shape.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com/pixelguard/applock/ui/theme/Shape.kt) (`PixelGuardShapes` + `PixelExpressiveShapes`):
+- **8-Tier Material 3 1.5.0 `Shapes`**: `extraSmall` (`ShapeDefaults.ExtraSmall`), `small` (`Small`), `medium` (`Medium`), `large` (`Large`), `extraLarge` (`ExtraLarge`), `largeIncreased` (`LargeIncreased`), `extraLargeIncreased` (`ExtraLargeIncreased`), and `extraExtraLarge` (`ExtraExtraLarge`).
+- **Expressive `MaterialShapes` Polygons**: `SecurityCrest` (`Cookie9Sided`), `ShieldSoftBurst` (`SoftBurst`), `ActionCluster` (`Clover4Leaf`), `RecoveryGem` (`Gem`), `KeyBadge` (`Pill`), `Slanted`, and `LoadingPolygons`.
+- **Morphing Interactive Shapes**: `ButtonDefaults.shapes()`, `IconButtonDefaults.shapes()`, `FilterChipDefaults.shapes()`, and keypad `CircleShape` -> `MaterialTheme.shapes.large` press morphs.
 
 ## Shadows
 - Elevation shadows are deliberately minimized to preserve Android 17 edge-to-edge dark aesthetics.
@@ -92,10 +96,11 @@ Standard 4dp/8dp grid system:
 ## Component Patterns
 
 ### Buttons
-- **Primary Action (`Button`)**: Full-width or prominent, `RoundedCornerShape(14.dp)`, `height = 52.dp`.
-- **Tonal Button (`FilledTonalButton`)**: Secondary batch actions (e.g., "Lock All", "Lock Critical"), `shape = 10.dp`.
-- **Outlined Button (`OutlinedButton`)**: Tertiary dismissal / clear actions (e.g., "Unlock All", "Later").
-- **Keypad Button (`Box` / `IconButton`)**: `72.dp x 72.dp` circular borderless tonal discs (`surfaceVariant.copy(alpha = 0.42f)`) with 30sp tabular digits and haptic tick callbacks.
+- **Primary Action (`Button`)**: Full-width or prominent with `ButtonDefaults.shapes()` press-morphing, `height = 52.dp`.
+- **Connected Button Groups (`ButtonGroup`)**: Single-select/batch action strips (`BatchLockButtonGroup` in `MainScreen`, `HourPresetButtonGroup` in `SettingsScreen`) using `ButtonGroup` + `customItem` + `Modifier.animateWidth(...)` + `FilledTonalToggleButton` connected shapes.
+- **Expressive FAB Menu (`FloatingActionButtonMenu`)**: Expandable quick-actions menu on `MainScreen` driven by `ToggleFloatingActionButton` + `FloatingActionButtonMenuItem` (`Lock Critical`, `Intruder Selfies`, `Settings`).
+- **Floating Toolbar (`HorizontalFloatingToolbar`)**: Zoom controls (`Zoom Out`, `Reset`, `Zoom In`) inside `IntruderLogsScreen`'s photo preview modal.
+- **Keypad Button (`FilledTonalButton` / `FilledTonalIconButton`)**: `72.dp x 72.dp` discs morphing `CircleShape` -> `MaterialTheme.shapes.large` on press with 30sp tabular digits and haptic tick callbacks.
 
 ### Forms
 - **Search Bar (`OutlinedTextField`)**: `singleLine = true`, `RoundedCornerShape(24.dp)`, leading search icon and trailing clear `IconButton`.
@@ -124,16 +129,17 @@ Standard 4dp/8dp grid system:
 ### Modals & Bottom Sheets
 - **`AppSecurityProfileSheetContent`**: Modal bottom sheet featuring:
   - Header with app icon, title, package name, and live Lock/Unlock toggle.
-  - When to Lock This App segmented `FilterChip` selector (`Default`, `Immediately (15s buffer for switching apps)`, `When screen turns off`, `After 1 minute`, `After 5 minutes`, `After 15 minutes`).
-  - **Category & Tags Section**: Interactive category dropdown capsule allowing reclassification to any of the 5 categories (with a "Reset to Default" action), plus interactive custom tag chips with `(x)` remove buttons and a `+ Add Tag` AssistChip opening `AddTagToAppDialog`.
-  - Advanced Protection toggles: "Always Ask for Passcode" and "Hide Notification Previews".
-- Modal bottom sheets always use `rememberModalBottomSheetState(skipPartiallyExpanded = true)`.
+  - When to Lock This App connected `FilledTonalToggleButton` selector (`Default`, `0s`, `30s`, `Screen Off`, `1m`, `5m`, `15m`).
+  - **Category & Tags Section**: M3 1.5.0 `DropdownMenuPopup` + `DropdownMenuGroup` + `SelectableDropdownMenuItem` category selector allowing reclassification across 5 categories (plus "Reset to Default"), plus interactive custom tag chips and a `+ Add Tag` AssistChip opening `AddTagToAppDialog`.
+  - Advanced Protection toggleable `SegmentedListItem` rows: "Always Ask for Passcode" and "Hide Notification Previews".
+- **`ScheduleSheetContent`**: M3 1.5.0 `TimePickerDialog` + `TimePicker` and `HourPresetButtonGroup` (`10 PM - 6 AM`, `11 PM - 7 AM`, `12 AM - 8 AM`).
+- Modal bottom sheets use `rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))` with `BottomSheetDefaults.DragHandle()`.
 
 ### Tables
-- Data is structured into structured lists or card grids rather than dense HTML tables.
+- Data is structured into `SegmentedListItem` groups (using `ListItemDefaults.segmentedShapes` / `ListItemDefaults.shapes()` and `ListItemDefaults.SegmentedGap`), `nonInteractiveScrollbar`, or card grids rather than dense HTML tables.
 
 ### Loading States
-- Asynchronous app queries and icon rasterization occur on `Dispatchers.IO` before list rendering, with clean shimmer or circular progress indicators for first-time indexing.
+- Asynchronous app queries and icon rasterization occur on `Dispatchers.IO` before list rendering, displaying Material 3 1.5.0 **`ContainedLoadingIndicator`** (app startup gate & `.enc` snapshot decode), **`LoadingIndicator`** (`LockOverlayScreen` verifying state), and **`CircularWavyProgressIndicator`** / **`LinearWavyProgressIndicator`** (health gauge, onboarding steps, PIN change flow, and lockout countdown).
 
 ### Empty States
 - Illustrated placeholder icons with supportive typography when search yields zero matches or intruder logs are empty.

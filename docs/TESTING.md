@@ -16,9 +16,9 @@ Pixel Guard enforces a pragmatic, high-assurance testing strategy. Because it is
   - `io.mockk:mockk:1.13.13`: Kotlin-first mocking for Android platform components and context services.
 - **Device Hardware Testing**: Android Debug Bridge (ADB) via PowerShell on Google Pixel 9 (Android 17, 120Hz display).
 
-## Test Suite Structure (191 Total Tests, 100% Passing)
+## Test Suite Structure (208 Total Tests across 17 Suites, 100% Passing)
 
-### 1. Presentation & Compose UI Tests (62 tests)
+### 1. Presentation & Compose UI Tests (63 tests)
 All UI tests run via Compose UI Rule + Robolectric on the JVM with exact Pixel 9 display metrics:
 - **`MainScreenUiTest`** (19 tests):
   - TopAppBar header, Titan M2 armor branding, and Intruder selfie count badge.
@@ -39,7 +39,7 @@ All UI tests run via Compose UI Rule + Robolectric on the JVM with exact Pixel 9
   - AppSecurityProfileSheet bottom sheet opening when app row is clicked.
   - AppSecurityProfileSheetContent selects grace period duration (e.g. 30 seconds).
   - AppSecurityProfileSheetContent displays Category & Tags section, interactive category selector capsule, and custom tags.
-- **`LockOverlayScreenUiTest`** (10 tests):
+- **`LockOverlayScreenUiTest`** (11 tests):
   - Target application name, icon, and "Secured by Pixel Guard" shield badge.
   - 6-digit PIN keypad input and automatic submission on 6th digit (`MASTER_PIN_LENGTH = 6`).
   - Backspace button semantics and digit removal prior to submission.
@@ -49,7 +49,8 @@ All UI tests run via Compose UI Rule + Robolectric on the JVM with exact Pixel 9
   - Decoy crash dialog mode ("Pixel Bank keeps stopping"), "Send feedback", and "Close app" dismissal.
   - Biometric fingerprint icon button click triggering `onUnlockSuccess`.
   - Scrambled PIN keypad mode rendering all 10 digits (0-9) and re-scrambling per attempt.
-- **`OnboardingScreenUiTest`** (11 tests):
+  - Lockout banner isolation verifying `Verifying` / `Success` states never show lockout warnings when `currentLockout == 0`.
+- **`OnboardingScreenUiTest`** (10 tests):
   - Initial permission cards with "Required" and "Optional" badges.
   - Step 2 Master Passcode card appearance once required permissions are granted.
   - Submit button disabled state until both passcode fields have 6 digits.
@@ -59,8 +60,7 @@ All UI tests run via Compose UI Rule + Robolectric on the JVM with exact Pixel 9
   - Recovery key modal dialog displaying formatted `XXXX-XXXX-XXXX-XXXX`, copy button, and completion on confirmation.
   - Optional Notification Privacy Shield "Later" skip button behavior.
   - Notification permission launcher trigger for Android 13+ `POST_NOTIFICATIONS`.
-  - Bottom action button enabled state and permission settings trigger capability.
-  - Soft keyboard insets handling with `imePadding` and Step 2 auto-scroll visibility.
+  - Bottom action button enabled state and soft keyboard `imePadding` / Step 2 visibility.
 - **`SettingsScreenUiTest`** (10 tests):
   - Screen title, Hardware-backed Titan M2 badge, and Biometrics toggle.
   - Dynamic Security Status Hero banner ("Hardware Armor Active").
@@ -78,15 +78,15 @@ All UI tests run via Compose UI Rule + Robolectric on the JVM with exact Pixel 9
   - Single record deletion from logs list.
   - Batch "Clear All" confirmation dialog and cancellation.
   - Batch "Clear All" confirmation dialog and record clearance.
-  - Photo preview modal dialog opening and closing with pinch-to-zoom evidence viewer.
+  - Photo preview modal dialog opening and closing with `HorizontalFloatingToolbar` zoom controls.
   - Back navigation callback.
-- **`DualThemeContrastTest`** (8 tests):
+- **`DualThemeContrastTest`** (7 tests):
   - Verification of WCAG 2.1 AA/AAA contrast ratios across light and dark theme surfaces.
   - Mathematical relative luminance contrast ratio verification on alerts and buttons.
-  - Legible rendering checks across `MainScreen`, `SettingsScreen`, and `OnboardingScreen` in both light and dark modes.
+  - Legible rendering checks across `MainScreen`, `SettingsScreen`, and `OnboardingScreen` in both light and dark modes under `MaterialExpressiveTheme`.
 
-### 2. Unit, Domain, Repository & Service Tests (129 tests)
-Unit and service tests validate cryptography, rate limiting, background interception resilience, and data persistence:
+### 2. Unit, Domain, Repository & Service Tests (145 tests)
+Unit and service tests validate cryptography (`CryptoManagerTest`: 25), diagnostics (`DiagnosticExporterTest`: 3), preferences (`LockPreferencesTest`: 13), repository (`AppLockRepositoryTest`: 9), explicit state machines (`StateMachineTest`: 15), session/rate-limit math (`SessionManagerTest`: 29), foreground detection (`AppLockForegroundServiceTest`: 11; `AppUsageDetectorTest`: 5), boot recovery (`BootReceiverTest`: 4), camera cooldown (`SilentCameraCaptureTest`: 9), and ViewModel UDF (`MainViewModelTest`: 22):
 - **`CryptoManagerTest`** (25 tests):
   - PBKDF2/SHA-256 (200k iterations) hashing and constant-time verification.
   - Strict `Locale.ROOT` byte-array-to-hex and hex-to-byte-array transformations (H-2).
@@ -207,7 +207,8 @@ To maintain an instant developer feedback loop, Pixel Guard provides two testing
 | Command | Profile | Scope | Typical Test Time |
 | :--- | :--- | :--- | :--- |
 | `.\gradlew.bat testFast` | **Fast Unit Mode** | Runs pure unit, domain, repository, service, and ViewModel tests (116 tests). Automatically excludes heavyweight Compose UI tests. | **~15s** (parallelized) |
-| `.\gradlew.bat testDebugUnitTest` | **Full Assurance Suite** | Runs all 188 unit and Robolectric Compose UI tests across all screens, services, crypto providers, and dual themes. | **~50s** (parallelized) |
+| `.\gradlew.bat testDebugUnitTest` | **Full Assurance Suite** | Runs all **208** unit and Robolectric Compose UI tests across **17** suites (screens, services, crypto providers, state machines, and dual themes). | **~2m** (parallelized) |
+| `.\gradlew.bat lintDebug` | **Static & Compose Lint** | Runs Android & Jetpack Compose `1.13.0` lint verification (must finish with 0 errors). | **~1m 50s** |
 | `.\gradlew.bat testDebugUnitTest --tests "ClassName"` | **Targeted Class** | Runs a single test class (e.g. `SessionManagerTest`, `CryptoManagerTest`). | **<3s** |
 
 ### Execution Optimizations

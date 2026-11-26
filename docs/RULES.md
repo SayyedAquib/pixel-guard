@@ -60,7 +60,9 @@
 - Do not add third-party networking, analytics, ad networks, or heavy UI frameworks without explicit approval.
 
 ## UI Rules
-- Build all UI using **Jetpack Compose with Material 3** tokens.
+- Build all UI using **Jetpack Compose (`1.13.0`) with Material 3 `1.5.0` Expressive** tokens (`MaterialExpressiveTheme`, 8-tier `Shapes`, 30 `Typography` styles including `*Emphasized`, `MotionScheme`, `InsetFocusRingThemeConfiguration`).
+- Use bundled **Material Symbols Rounded** drawables via `PixelGuardIcons` (`ic_ms_*.xml`); never add `material-icons-extended`. Declare `@DrawableRes` entries as `val` (never `const val`) for AGP 9 `nonFinalResIds` compatibility.
+- Use configuration-aware Compose localization/resource APIs inside Composables (`LocalLocale.current.platformLocale` and `stringResource()`); never invoke `Locale.getDefault()` or `LocalContext.current.getString()` directly inside Composable scopes.
 - Maintain touch targets of at least **48dp x 48dp** for all interactive components.
 - Support 120Hz LTPO display timing (<8.33ms per frame) during list rendering and scrolling.
 

@@ -19,6 +19,16 @@ val PixelOnSecondaryDark = Color(0xFF263141)
 val PixelSecondaryContainerDark = Color(0xFF3D4758)
 val PixelOnSecondaryContainerDark = Color(0xFFD8E3F8)
 
+val PixelTertiaryDark = Color(0xFF8CD3CB)
+val PixelOnTertiaryDark = Color(0xFF003733)
+val PixelTertiaryContainerDark = Color(0xFF00504A)
+val PixelOnTertiaryContainerDark = Color(0xFFA8F0E7)
+
+val PixelErrorDark = Color(0xFFFFB4AB)
+val PixelOnErrorDark = Color(0xFF690005)
+val PixelErrorContainerDark = Color(0xFF93000A)
+val PixelOnErrorContainerDark = Color(0xFFFFDAD6)
+
 // OLED & Tonal Surface Container Scale (Dark)
 val PixelOledBlack = Color(0xFF000000)
 val PixelSurfaceContainerLowest = Color(0xFF0C1014)
@@ -29,11 +39,17 @@ val PixelSurfaceContainerHighest = Color(0xFF2D353F)
 
 val PixelBackgroundDark = PixelSurfaceContainerLowest
 val PixelSurfaceDark = PixelSurfaceContainer
+val PixelSurfaceDimDark = PixelOledBlack
+val PixelSurfaceBrightDark = Color(0xFF363E49)
 val PixelSurfaceVariantDark = PixelSurfaceContainerHigh
 val PixelOnSurfaceDark = Color(0xFFE1E3E8)
 val PixelOnSurfaceVariantDark = Color(0xFFC3C7D0)
 val PixelOutlineDark = Color(0xFF8B919A)
 val PixelOutlineVariantDark = Color(0xFF43474E)
+val PixelInverseSurfaceDark = Color(0xFFE1E3E8)
+val PixelInverseOnSurfaceDark = Color(0xFF2D3136)
+val PixelInversePrimaryDark = Color(0xFF0B57D0)
+val PixelScrimDark = Color(0xFF000000)
 
 // ==========================================
 // Material 3 Light Color Tokens
@@ -48,13 +64,29 @@ val PixelOnSecondaryLight = Color(0xFFFFFFFF)
 val PixelSecondaryContainerLight = Color(0xFFD6E4F7)
 val PixelOnSecondaryContainerLight = Color(0xFF061B2E)
 
+val PixelTertiaryLight = Color(0xFF006A63)
+val PixelOnTertiaryLight = Color(0xFFFFFFFF)
+val PixelTertiaryContainerLight = Color(0xFFA8F0E7)
+val PixelOnTertiaryContainerLight = Color(0xFF00201D)
+
+val PixelErrorLight = Color(0xFFBA1A1A)
+val PixelOnErrorLight = Color(0xFFFFFFFF)
+val PixelErrorContainerLight = Color(0xFFFFDAD6)
+val PixelOnErrorContainerLight = Color(0xFF410002)
+
 val PixelBackgroundLight = Color(0xFFF8F9FA)
 val PixelSurfaceLight = Color(0xFFFFFFFF)
+val PixelSurfaceDimLight = Color(0xFFDADCE0)
+val PixelSurfaceBrightLight = Color(0xFFFFFFFF)
 val PixelSurfaceVariantLight = Color(0xFFE1E2EC)
 val PixelOnSurfaceLight = Color(0xFF1A1C1E)
 val PixelOnSurfaceVariantLight = Color(0xFF44474E)
 val PixelOutlineLight = Color(0xFF74777F)
 val PixelOutlineVariantLight = Color(0xFFC4C7D0)
+val PixelInverseSurfaceLight = Color(0xFF2F3135)
+val PixelInverseOnSurfaceLight = Color(0xFFF1F0F4)
+val PixelInversePrimaryLight = Color(0xFFA8C7FA)
+val PixelScrimLight = Color(0xFF000000)
 
 val PixelSurfaceContainerLowestLight = Color(0xFFFFFFFF)
 val PixelSurfaceContainerLowLight = Color(0xFFF4F4F6)

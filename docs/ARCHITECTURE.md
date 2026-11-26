@@ -31,16 +31,16 @@ graph TD
 ```
 
 ## Tech Stack
-- **Language**: Kotlin 2.0.21
-- **UI Toolkit**: Jetpack Compose (BOM 2024.10.01) with Material 3
+- **Language**: Kotlin 2.3.20 (AGP 9 built-in Kotlin plugin + `kotlin-compose` compiler plugin)
+- **UI Toolkit**: Jetpack Compose (BOM `2026.11.01`, Compose `1.13.0`) with **Material 3 `1.5.0`** (`material3` + `material3-ripple`), `androidx.graphics:graphics-shapes:1.0.1`, and 83 bundled **Material Symbols Rounded** (`ic_ms_*.xml`) vector assets (`PixelGuardIcons`)
 - **Architecture**: Clean Architecture + MVVM + Unidirectional Data Flow (UDF)
 - **Asynchronous & Reactive**: Kotlin Coroutines & StateFlow / SharedFlow
 - **Persistence**: Jetpack DataStore Preferences
 - **Security & Crypto**: AndroidKeyStore (StrongBox/Titan M2), PBKDF2WithHmacSHA256 (200,000 iterations) with 16-byte secure salt
 - **Biometrics**: AndroidX Biometric 1.2.0-alpha05 (`BiometricPrompt`)
 - **Camera Capture**: AndroidX CameraX (`camera-camera2` headless pipeline)
-- **Build System**: Gradle 8.10.2 + Android Gradle Plugin 8.7.2
-- **Target SDK**: Android 15 / 16 / 17 (API 35, Java 17)
+- **Build System**: Gradle 9.6.0 + Android Gradle Plugin 9.5.3
+- **SDK Levels**: `compileSdk 37` (`minorApiLevel = 1`), `minSdk 33`, `targetSdk 35` (Android 15–17, Java 17 bytecode)
 
 ## Repository Structure
 ```
@@ -94,7 +94,8 @@ com.pixelguard.applock/
     ├── logs/
     │   └── IntruderLogsScreen.kt      # Intruder selfie audit gallery
     └── theme/
-        ├── Color.kt, Theme.kt, Type.kt # Material You dynamic theming
+        ├── Color.kt, Shape.kt, Theme.kt, Type.kt # Material 3 1.5.0 Expressive theme, 8-tier shapes & 30 type tokens
+        └── PixelGuardIcons.kt                    # 83 bundled Material Symbols Rounded drawables (Outlined/Filled)
 ```
 
 ## Application Layers

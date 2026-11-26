@@ -18,13 +18,17 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,47 +44,46 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Bedtime
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.filled.HourglassTop
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.MotionPhotosOn
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.filled.Vibration
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.filled.WarningAmber
+import androidx.annotation.DrawableRes
+import com.pixelguard.applock.ui.theme.PixelExpressiveShapes
+import com.pixelguard.applock.ui.theme.PixelGuardIcons
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalToggleButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerDialog
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.WavyProgressIndicatorDefaults
+import androidx.compose.material3.nonInteractiveScrollbar
+import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -93,7 +96,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -104,7 +107,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SettingsScreen(
     viewModel: MainViewModel,
@@ -131,43 +134,73 @@ fun SettingsScreen(
     var diagnosticExportError by remember { mutableStateOf<String?>(null) }
     var isExportingDiagnostic by remember { mutableStateOf(false) }
 
+    val activeShields = remember(prefs) {
+        listOf(
+            prefs.isBiometricsEnabled,
+            prefs.isRecentsMaskingEnabled,
+            prefs.isNotificationShieldEnabled,
+            prefs.isIntruderSelfieEnabled,
+            prefs.isSettingsProtected,
+            prefs.isPlayStoreProtected,
+            prefs.isScheduleEnabled || prefs.isScramblePinEnabled
+        ).count { it }
+    }
+    val hasSecurityVulnerability = remember(prefs) {
+        !prefs.isSettingsProtected || !prefs.isRecentsMaskingEnabled
+    }
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            TopAppBar(
-                title = { Text(text = "Settings", fontWeight = FontWeight.Bold) },
+            MediumFlexibleTopAppBar(
+                title = {
+                    Text(
+                        text = "Settings",
+                        style = MaterialTheme.typography.headlineMediumEmphasized
+                    )
+                },
+                subtitle = {
+                    Text(
+                        text = if (hasSecurityVulnerability) "Review recommended shields" else "$activeShields of 7 shields active",
+                        style = MaterialTheme.typography.labelMediumEmphasized,
+                        color = if (hasSecurityVulnerability) MaterialTheme.semanticColors.amber else MaterialTheme.colorScheme.primary
+                    )
+                },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    IconButton(
+                        onClick = onNavigateBack,
+                        shapes = IconButtonDefaults.shapes()
+                    ) {
+                        Icon(painter = PixelGuardIcons.Outlined.ArrowBack, contentDescription = "Back")
                     }
                 },
+                scrollBehavior = scrollBehavior,
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
                 )
             )
         }
     ) { padding ->
-        val activeShields = remember(prefs) {
-            listOf(
-                prefs.isBiometricsEnabled,
-                prefs.isRecentsMaskingEnabled,
-                prefs.isNotificationShieldEnabled,
-                prefs.isIntruderSelfieEnabled,
-                prefs.isSettingsProtected,
-                prefs.isPlayStoreProtected,
-                prefs.isScheduleEnabled || prefs.isScramblePinEnabled
-            ).count { it }
-        }
-        val hasSecurityVulnerability = remember(prefs) {
-            !prefs.isSettingsProtected || !prefs.isRecentsMaskingEnabled
-        }
-
         val scrollState = rememberScrollState()
+        val scrollIndicatorState = scrollState.scrollIndicatorState
         val coroutineScope = rememberCoroutineScope()
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .let { base ->
+                    if (scrollIndicatorState != null) {
+                        base.nonInteractiveScrollbar(
+                            state = scrollIndicatorState,
+                            orientation = Orientation.Vertical
+                        )
+                    } else {
+                        base
+                    }
+                }
                 .padding(horizontal = 16.dp, vertical = 12.dp)
                 .verticalScroll(scrollState),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -185,7 +218,7 @@ fun SettingsScreen(
                             }
                         } else Modifier
                     ),
-                shape = RoundedCornerShape(18.dp),
+                shape = MaterialTheme.shapes.largeIncreased,
                 border = BorderStroke(
                     1.dp,
                     if (hasSecurityVulnerability) MaterialTheme.semanticColors.amber.copy(alpha = 0.35f)
@@ -204,15 +237,15 @@ fun SettingsScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
+                            .size(50.dp)
+                            .clip(PixelExpressiveShapes.securityCrestShape())
                             .background(
                                 if (hasSecurityVulnerability) MaterialTheme.semanticColors.amber else MaterialTheme.colorScheme.primary
                             ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = if (hasSecurityVulnerability) Icons.Default.WarningAmber else Icons.Default.Shield,
+                            painter = if (hasSecurityVulnerability) PixelGuardIcons.Filled.Warning else PixelGuardIcons.Filled.Shield,
                             contentDescription = null,
                             tint = if (hasSecurityVulnerability) MaterialTheme.semanticColors.onAmber else MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(26.dp)
@@ -223,14 +256,13 @@ fun SettingsScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = if (hasSecurityVulnerability) "Extra Protection Recommended" else "Your Apps are Protected",
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleMediumEmphasized,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(MaterialTheme.shapes.extraSmall)
                                     .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
@@ -257,17 +289,17 @@ fun SettingsScreen(
                                 onClick = {
                                     viewModel.armRecommendedShields()
                                 },
-                                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                colors = ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.semanticColors.amber,
                                     contentColor = MaterialTheme.semanticColors.onAmber
                                 ),
-                                shape = RoundedCornerShape(10.dp),
+                                shapes = ButtonDefaults.shapes(),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(38.dp)
+                                    .height(40.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Shield,
+                                    painter = PixelGuardIcons.Filled.Shield,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -287,14 +319,14 @@ fun SettingsScreen(
             SettingsCard {
                 SettingsCategoryHeader(
                     title = stringResource(R.string.settings_section_auth),
-                    icon = Icons.Default.Fingerprint,
+                    iconRes = PixelGuardIcons.Drawables.Fingerprint,
                     badgeText = "Secured"
                 )
 
                 SettingsSwitchRow(
                     title = stringResource(R.string.settings_biometrics_title),
                     subtitle = stringResource(R.string.settings_biometrics_desc),
-                    icon = Icons.Default.Fingerprint,
+                    iconRes = PixelGuardIcons.Drawables.Fingerprint,
                     checked = prefs.isBiometricsEnabled,
                     onCheckedChange = { viewModel.updatePreferences(prefs.copy(isBiometricsEnabled = it)) }
                 )
@@ -307,7 +339,7 @@ fun SettingsScreen(
                 SettingsActionRow(
                     title = stringResource(R.string.settings_change_pin_title),
                     subtitle = stringResource(R.string.settings_change_pin_desc),
-                    icon = Icons.Default.Key,
+                    iconRes = PixelGuardIcons.Drawables.KeyFilled,
                     onClick = { showChangePinSheet = true }
                 )
 
@@ -319,7 +351,7 @@ fun SettingsScreen(
                 SettingsSwitchRow(
                     title = stringResource(R.string.settings_scramble_pin_title),
                     subtitle = stringResource(R.string.settings_scramble_pin_desc),
-                    icon = Icons.Default.Shield,
+                    iconRes = PixelGuardIcons.Drawables.ShieldFilled,
                     checked = prefs.isScramblePinEnabled,
                     onCheckedChange = { viewModel.updatePreferences(prefs.copy(isScramblePinEnabled = it)) }
                 )
@@ -329,14 +361,14 @@ fun SettingsScreen(
             SettingsCard {
                 SettingsCategoryHeader(
                     title = stringResource(R.string.settings_section_privacy),
-                    icon = Icons.Default.Shield,
+                    iconRes = PixelGuardIcons.Drawables.ShieldFilled,
                     badgeText = "Extra Security"
                 )
 
                 SettingsSwitchRow(
                     title = stringResource(R.string.settings_recents_masking_title),
                     subtitle = stringResource(R.string.settings_recents_masking_desc),
-                    icon = Icons.Default.VisibilityOff,
+                    iconRes = PixelGuardIcons.Drawables.VisibilityOffFilled,
                     checked = prefs.isRecentsMaskingEnabled,
                     onCheckedChange = { viewModel.updatePreferences(prefs.copy(isRecentsMaskingEnabled = it)) }
                 )
@@ -349,7 +381,7 @@ fun SettingsScreen(
                 SettingsSwitchRow(
                     title = "Hide Notification Previews",
                     subtitle = "Hides private message previews from locked apps in your notification bar",
-                    icon = Icons.Default.Notifications,
+                    iconRes = PixelGuardIcons.Drawables.NotificationsFilled,
                     checked = prefs.isNotificationShieldEnabled,
                     onCheckedChange = { viewModel.updatePreferences(prefs.copy(isNotificationShieldEnabled = it)) }
                 )
@@ -362,7 +394,7 @@ fun SettingsScreen(
                 SettingsSwitchRow(
                     title = stringResource(R.string.settings_intruder_selfie_title),
                     subtitle = stringResource(R.string.settings_intruder_selfie_desc),
-                    icon = Icons.Default.CameraAlt,
+                    iconRes = PixelGuardIcons.Drawables.PhotoCameraFilled,
                     checked = prefs.isIntruderSelfieEnabled,
                     onCheckedChange = { enabled ->
                         if (enabled) {
@@ -382,7 +414,7 @@ fun SettingsScreen(
                     SettingsActionRow(
                         title = "View Intruder Photos",
                         subtitle = if (intruders.isEmpty()) "No unauthorized attempts recorded" else "${intruders.size} unauthorized attempt(s) recorded",
-                        icon = Icons.Default.CameraAlt,
+                        iconRes = PixelGuardIcons.Drawables.PhotoCameraFilled,
                         badgeText = if (intruders.isNotEmpty()) "${intruders.size}" else null,
                         onClick = onNavigateToIntruders
                     )
@@ -396,7 +428,7 @@ fun SettingsScreen(
                 SettingsSwitchRow(
                     title = stringResource(R.string.settings_protect_settings_title),
                     subtitle = stringResource(R.string.settings_protect_settings_desc),
-                    icon = Icons.Default.Security,
+                    iconRes = PixelGuardIcons.Drawables.SecurityFilled,
                     checked = prefs.isSettingsProtected,
                     onCheckedChange = { viewModel.updatePreferences(prefs.copy(isSettingsProtected = it)) }
                 )
@@ -409,7 +441,7 @@ fun SettingsScreen(
                 SettingsSwitchRow(
                     title = stringResource(R.string.settings_protect_playstore_title),
                     subtitle = stringResource(R.string.settings_protect_playstore_desc),
-                    icon = Icons.Default.Shield,
+                    iconRes = PixelGuardIcons.Drawables.ShieldFilled,
                     checked = prefs.isPlayStoreProtected,
                     onCheckedChange = { viewModel.updatePreferences(prefs.copy(isPlayStoreProtected = it)) }
                 )
@@ -422,7 +454,7 @@ fun SettingsScreen(
                 SettingsSwitchRow(
                     title = stringResource(R.string.settings_decoy_crash_title),
                     subtitle = stringResource(R.string.settings_decoy_crash_desc),
-                    icon = Icons.Default.VisibilityOff,
+                    iconRes = PixelGuardIcons.Drawables.VisibilityOffFilled,
                     checked = prefs.isDecoyCrashEnabled,
                     onCheckedChange = { viewModel.updatePreferences(prefs.copy(isDecoyCrashEnabled = it)) }
                 )
@@ -435,7 +467,7 @@ fun SettingsScreen(
                 SettingsActionRow(
                     title = stringResource(R.string.settings_diagnostic_export_title),
                     subtitle = stringResource(R.string.settings_diagnostic_export_desc),
-                    icon = Icons.Default.Description,
+                    iconRes = PixelGuardIcons.Drawables.DescriptionFilled,
                     onClick = { showDiagnosticExportDialog = true }
                 )
             }
@@ -444,14 +476,14 @@ fun SettingsScreen(
             SettingsCard {
                 SettingsCategoryHeader(
                     title = stringResource(R.string.settings_section_display),
-                    icon = Icons.Default.Palette,
+                    iconRes = PixelGuardIcons.Drawables.PaletteFilled,
                     badgeText = "Personalize"
                 )
 
                 SettingsSwitchRow(
                     title = stringResource(R.string.settings_dynamic_theme_title),
                     subtitle = stringResource(R.string.settings_dynamic_theme_desc),
-                    icon = Icons.Default.Palette,
+                    iconRes = PixelGuardIcons.Drawables.PaletteFilled,
                     checked = prefs.isDynamicAppThemingEnabled,
                     onCheckedChange = { viewModel.updatePreferences(prefs.copy(isDynamicAppThemingEnabled = it)) }
                 )
@@ -464,7 +496,7 @@ fun SettingsScreen(
                 SettingsSwitchRow(
                     title = stringResource(R.string.settings_haptics_title),
                     subtitle = stringResource(R.string.settings_haptics_desc),
-                    icon = Icons.Default.Vibration,
+                    iconRes = PixelGuardIcons.Drawables.Vibration,
                     checked = prefs.isHapticsEnabled,
                     onCheckedChange = { viewModel.updatePreferences(prefs.copy(isHapticsEnabled = it)) }
                 )
@@ -477,7 +509,7 @@ fun SettingsScreen(
                 SettingsSwitchRow(
                     title = stringResource(R.string.settings_animations_title),
                     subtitle = stringResource(R.string.settings_animations_desc),
-                    icon = Icons.Default.MotionPhotosOn,
+                    iconRes = PixelGuardIcons.Drawables.MotionPhotosOn,
                     checked = prefs.isAnimationsEnabled,
                     onCheckedChange = { viewModel.updatePreferences(prefs.copy(isAnimationsEnabled = it)) }
                 )
@@ -487,7 +519,7 @@ fun SettingsScreen(
             SettingsCard {
                 SettingsCategoryHeader(
                     title = stringResource(R.string.settings_section_automation),
-                    icon = Icons.Default.Timer,
+                    iconRes = PixelGuardIcons.Drawables.TimerFilled,
                     badgeText = "Automations"
                 )
 
@@ -504,7 +536,7 @@ fun SettingsScreen(
                 SettingsActionRow(
                     title = "When to Lock Apps",
                     subtitle = graceLabel,
-                    icon = Icons.Default.Timer,
+                    iconRes = PixelGuardIcons.Drawables.TimerFilled,
                     onClick = { showGracePeriodSheet = true }
                 )
 
@@ -516,7 +548,7 @@ fun SettingsScreen(
                 SettingsSwitchRow(
                     title = stringResource(R.string.settings_night_lockdown_title),
                     subtitle = stringResource(R.string.settings_night_lockdown_desc),
-                    icon = Icons.Default.Bedtime,
+                    iconRes = PixelGuardIcons.Drawables.BedtimeFilled,
                     checked = prefs.isScheduleEnabled,
                     onCheckedChange = { viewModel.updatePreferences(prefs.copy(isScheduleEnabled = it)) }
                 )
@@ -572,7 +604,7 @@ fun SettingsScreen(
                 SettingsSwitchRow(
                     title = "Pause Protection Button",
                     subtitle = "Add a quick button in your swipe-down settings to pause app lock temporarily",
-                    icon = Icons.Default.Dashboard,
+                    iconRes = PixelGuardIcons.Drawables.DashboardFilled,
                     checked = prefs.isQuickTileEnabled,
                     onCheckedChange = { viewModel.updatePreferences(prefs.copy(isQuickTileEnabled = it)) }
                 )
@@ -611,7 +643,7 @@ fun SettingsScreen(
                 SettingsSwitchRow(
                     title = "Custom App Lock Timers",
                     subtitle = "Show individual lock timer badges for each app on the main screen",
-                    icon = Icons.Default.HourglassTop,
+                    iconRes = PixelGuardIcons.Drawables.HourglassTopFilled,
                     checked = prefs.isPerAppGraceEnabled,
                     onCheckedChange = { viewModel.updatePreferences(prefs.copy(isPerAppGraceEnabled = it)) }
                 )
@@ -644,11 +676,15 @@ fun SettingsScreen(
 
     // Material 3 Modal Bottom Sheet: Change PIN
     if (showChangePinSheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+        )
         ModalBottomSheet(
             onDismissRequest = { showChangePinSheet = false },
             sheetState = sheetState,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            shape = MaterialTheme.shapes.extraLarge,
+            dragHandle = { BottomSheetDefaults.DragHandle() },
             containerColor = MaterialTheme.colorScheme.surface
         ) {
             ChangePinSheetContent(
@@ -666,11 +702,15 @@ fun SettingsScreen(
 
     // Material 3 Modal Bottom Sheet: Default Lock Frequency
     if (showGracePeriodSheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+        )
         ModalBottomSheet(
             onDismissRequest = { showGracePeriodSheet = false },
             sheetState = sheetState,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            shape = MaterialTheme.shapes.extraLarge,
+            dragHandle = { BottomSheetDefaults.DragHandle() },
             containerColor = MaterialTheme.colorScheme.surface
         ) {
             GlobalGracePeriodSheetContent(
@@ -685,11 +725,15 @@ fun SettingsScreen(
 
     // Material 3 Modal Bottom Sheet: Night Lockdown Schedule
     if (showScheduleSheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+        )
         ModalBottomSheet(
             onDismissRequest = { showScheduleSheet = false },
             sheetState = sheetState,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            shape = MaterialTheme.shapes.extraLarge,
+            dragHandle = { BottomSheetDefaults.DragHandle() },
             containerColor = MaterialTheme.colorScheme.surface
         ) {
             ScheduleSheetContent(
@@ -711,11 +755,15 @@ fun SettingsScreen(
 
     // Material 3 Modal Bottom Sheet: Quick Settings Tile Pause Duration
     if (showQuickTilePauseSheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+        )
         ModalBottomSheet(
             onDismissRequest = { showQuickTilePauseSheet = false },
             sheetState = sheetState,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            shape = MaterialTheme.shapes.extraLarge,
+            dragHandle = { BottomSheetDefaults.DragHandle() },
             containerColor = MaterialTheme.colorScheme.surface
         ) {
             QuickTilePauseSheetContent(
@@ -819,6 +867,7 @@ fun SettingsScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ChangePinSheetContent(
     onDismiss: () -> Unit,
@@ -832,6 +881,11 @@ fun ChangePinSheetContent(
     var isCurrentPinVerified by remember { mutableStateOf(onVerifyCurrentPin == null) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val pinStepProgress by animateFloatAsState(
+        targetValue = if (!isCurrentPinVerified) 0.5f else 1.0f,
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "change_pin_step"
+    )
 
     Column(
         modifier = Modifier
@@ -840,16 +894,22 @@ fun ChangePinSheetContent(
             .padding(bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        LinearWavyProgressIndicator(
+            progress = { pinStepProgress },
+            modifier = Modifier.fillMaxWidth(),
+            amplitude = WavyProgressIndicatorDefaults.indicatorAmplitude
+        )
+
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .clip(CircleShape)
+                    .clip(PixelExpressiveShapes.securityCrestShape())
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.Key,
+                    painter = PixelGuardIcons.Filled.Key,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.size(24.dp)
@@ -857,7 +917,7 @@ fun ChangePinSheetContent(
             }
             Spacer(modifier = Modifier.width(14.dp))
             Column {
-                Text(text = "Change Passcode", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(text = "Change Passcode", style = MaterialTheme.typography.titleMediumEmphasized)
                 Text(
                     text = if (!isCurrentPinVerified) "Enter current passcode to continue" else "Enter a new 6-digit passcode",
                     style = MaterialTheme.typography.bodySmall,
@@ -906,7 +966,10 @@ fun ChangePinSheetContent(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End
         ) {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                shapes = ButtonDefaults.shapes()
+            ) {
                 Text("Cancel")
             }
             Spacer(modifier = Modifier.width(8.dp))
@@ -932,6 +995,7 @@ fun ChangePinSheetContent(
                             }
                         }
                     },
+                    shapes = ButtonDefaults.shapes(),
                     enabled = currentPin.length == 6
                 ) {
                     Text("Verify & Continue")
@@ -949,6 +1013,7 @@ fun ChangePinSheetContent(
                             onSavePin(newPin)
                         }
                     },
+                    shapes = ButtonDefaults.shapes(),
                     enabled = newPin.length == 6 && confirmPin.length == 6
                 ) {
                     Text("Save Passcode")
@@ -958,6 +1023,7 @@ fun ChangePinSheetContent(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun GlobalGracePeriodSheetContent(
     currentGracePeriodSeconds: Int,
@@ -983,12 +1049,12 @@ fun GlobalGracePeriodSheetContent(
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .clip(CircleShape)
+                    .clip(PixelExpressiveShapes.securityCrestShape())
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.Timer,
+                    painter = PixelGuardIcons.Filled.Timer,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.size(24.dp)
@@ -996,50 +1062,38 @@ fun GlobalGracePeriodSheetContent(
             }
             Spacer(modifier = Modifier.width(14.dp))
             Column {
-                Text(text = "When to Lock Apps", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(text = "When to Lock Apps", style = MaterialTheme.typography.titleMediumEmphasized)
                 Text(text = "Choose how quickly apps lock after you leave them", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
-        options.forEach { (seconds, details) ->
-            val (title, description) = details
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectable(
-                        selected = currentGracePeriodSeconds == seconds,
-                        onClick = { onSelectGracePeriod(seconds) },
-                        role = Role.RadioButton
+        Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+            options.forEachIndexed { idx, (seconds, details) ->
+                val (title, description) = details
+                val selected = currentGracePeriodSeconds == seconds
+                SegmentedListItem(
+                    selected = selected,
+                    onClick = { onSelectGracePeriod(seconds) },
+                    shapes = ListItemDefaults.segmentedShapes(idx, options.size),
+                    colors = ListItemDefaults.segmentedColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
                     ),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (currentGracePeriodSeconds == seconds)
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
-                    else
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-                )
-            ) {
-                Row(
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    RadioButton(
-                        selected = currentGracePeriodSeconds == seconds,
-                        onClick = null
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(text = title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                    leadingContent = {
+                        RadioButton(selected = selected, onClick = null)
+                    },
+                    supportingContent = {
                         Text(text = description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                ) {
+                    Text(text = title, style = MaterialTheme.typography.titleSmallEmphasized)
                 }
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ScheduleSheetContent(
     initialStartHour: Int,
@@ -1049,6 +1103,8 @@ fun ScheduleSheetContent(
 ) {
     var startHour by remember { mutableStateOf(initialStartHour) }
     var endHour by remember { mutableStateOf(initialEndHour) }
+    var pickingStartTime by remember { mutableStateOf(false) }
+    var pickingEndTime by remember { mutableStateOf(false) }
 
     val startHourOptions = listOf(21 to "9:00 PM", 22 to "10:00 PM", 23 to "11:00 PM", 0 to "12:00 AM")
     val endHourOptions = listOf(5 to "5:00 AM", 6 to "6:00 AM", 7 to "7:00 AM", 8 to "8:00 AM")
@@ -1064,12 +1120,12 @@ fun ScheduleSheetContent(
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .clip(CircleShape)
+                    .clip(PixelExpressiveShapes.securityCrestShape())
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.Bedtime,
+                    painter = PixelGuardIcons.Filled.Bedtime,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.size(24.dp)
@@ -1077,7 +1133,7 @@ fun ScheduleSheetContent(
             }
             Spacer(modifier = Modifier.width(14.dp))
             Column {
-                Text(text = "Night Schedule", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(text = "Night Schedule", style = MaterialTheme.typography.titleMediumEmphasized)
                 Text(text = "Locks apps immediately with no delay while you sleep", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -1092,14 +1148,14 @@ fun ScheduleSheetContent(
         val sweepAngleTarget = (durationHours / 24f) * 360f
         val animatedSweep by animateFloatAsState(
             targetValue = sweepAngleTarget,
-            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
             label = "schedule_sweep"
         )
         val startAngle = -90f + (startHour / 24f) * 360f
 
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
+            shape = MaterialTheme.shapes.largeIncreased,
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
             )
@@ -1132,7 +1188,7 @@ fun ScheduleSheetContent(
                         )
                     }
                     Icon(
-                        imageVector = Icons.Default.Bedtime,
+                        painter = PixelGuardIcons.Filled.Bedtime,
                         contentDescription = null,
                         tint = nightTint,
                         modifier = Modifier.size(24.dp)
@@ -1144,15 +1200,13 @@ fun ScheduleSheetContent(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "$durationHours Hours Active",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMediumEmphasized,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = "${formatHour(startHour)} → ${formatHour(endHour)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.bodySmallEmphasized,
                         color = nightTint
                     )
                     Spacer(modifier = Modifier.height(2.dp))
@@ -1165,51 +1219,170 @@ fun ScheduleSheetContent(
             }
         }
 
-        Text(text = "Starts At:", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            startHourOptions.forEach { (h, label) ->
-                FilterChip(
-                    selected = startHour == h,
-                    onClick = { startHour = h },
-                    label = { Text(label, fontSize = 12.sp) }
-                )
+            Text(text = "Starts At:", style = MaterialTheme.typography.labelLargeEmphasized)
+            TextButton(
+                onClick = { pickingStartTime = true },
+                shapes = ButtonDefaults.shapes(),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
+            ) {
+                Icon(painter = PixelGuardIcons.Outlined.Schedule, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Custom (${formatHour(startHour)})", style = MaterialTheme.typography.labelMedium)
             }
         }
+        HourPresetButtonGroup(
+            options = startHourOptions,
+            selectedHour = startHour,
+            onSelectHour = { startHour = it }
+        )
 
-        Text(text = "Ends At:", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            endHourOptions.forEach { (h, label) ->
-                FilterChip(
-                    selected = endHour == h,
-                    onClick = { endHour = h },
-                    label = { Text(label, fontSize = 12.sp) }
-                )
+            Text(text = "Ends At:", style = MaterialTheme.typography.labelLargeEmphasized)
+            TextButton(
+                onClick = { pickingEndTime = true },
+                shapes = ButtonDefaults.shapes(),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
+            ) {
+                Icon(painter = PixelGuardIcons.Outlined.Schedule, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Custom (${formatHour(endHour)})", style = MaterialTheme.typography.labelMedium)
             }
         }
+        HourPresetButtonGroup(
+            options = endHourOptions,
+            selectedHour = endHour,
+            onSelectHour = { endHour = it }
+        )
 
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End
         ) {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                shapes = ButtonDefaults.shapes()
+            ) {
                 Text("Cancel")
             }
             Spacer(modifier = Modifier.width(8.dp))
             Button(
-                onClick = { onSaveSchedule(startHour, endHour) }
+                onClick = { onSaveSchedule(startHour, endHour) },
+                shapes = ButtonDefaults.shapes()
             ) {
                 Text("Save Schedule")
             }
         }
     }
+
+    if (pickingStartTime) {
+        val state = rememberTimePickerState(initialHour = startHour, initialMinute = 0, is24Hour = false)
+        TimePickerDialog(
+            onDismissRequest = { pickingStartTime = false },
+            title = { Text("Select start hour") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        startHour = state.hour
+                        pickingStartTime = false
+                    },
+                    shapes = ButtonDefaults.shapes()
+                ) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pickingStartTime = false },
+                    shapes = ButtonDefaults.shapes()
+                ) { Text("Cancel") }
+            }
+        ) {
+            TimePicker(state = state)
+        }
+    }
+
+    if (pickingEndTime) {
+        val state = rememberTimePickerState(initialHour = endHour, initialMinute = 0, is24Hour = false)
+        TimePickerDialog(
+            onDismissRequest = { pickingEndTime = false },
+            title = { Text("Select end hour") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        endHour = state.hour
+                        pickingEndTime = false
+                    },
+                    shapes = ButtonDefaults.shapes()
+                ) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pickingEndTime = false },
+                    shapes = ButtonDefaults.shapes()
+                ) { Text("Cancel") }
+            }
+        ) {
+            TimePicker(state = state)
+        }
+    }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun HourPresetButtonGroup(
+    options: List<Pair<Int, String>>,
+    selectedHour: Int,
+    onSelectHour: (Int) -> Unit
+) {
+    ButtonGroup(
+        modifier = Modifier.fillMaxWidth(),
+        overflowIndicator = { menuState -> ButtonGroupDefaults.OverflowIndicator(menuState = menuState) },
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+    ) {
+        options.forEachIndexed { idx, (h, label) ->
+            customItem(
+                buttonGroupContent = {
+                    val shapes = when (idx) {
+                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                    }
+                    val interactionSource = remember { MutableInteractionSource() }
+                    FilledTonalToggleButton(
+                        checked = selectedHour == h,
+                        onCheckedChange = { onSelectHour(h) },
+                        shapes = shapes,
+                        interactionSource = interactionSource,
+                        modifier = Modifier
+                            .weight(1f)
+                            .animateWidth(interactionSource),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                    ) {
+                        Text(label, fontSize = 11.sp, maxLines = 1)
+                    }
+                },
+                menuContent = { state ->
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(label) },
+                        onClick = {
+                            state.dismiss()
+                            onSelectHour(h)
+                        }
+                    )
+                }
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun QuickTilePauseSheetContent(
     currentPauseMinutes: Int,
@@ -1234,12 +1407,12 @@ fun QuickTilePauseSheetContent(
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .clip(CircleShape)
+                    .clip(PixelExpressiveShapes.securityCrestShape())
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.Dashboard,
+                    painter = PixelGuardIcons.Filled.Dashboard,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.size(24.dp)
@@ -1249,8 +1422,7 @@ fun QuickTilePauseSheetContent(
             Column {
                 Text(
                     text = "Pause Protection Timer",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    style = MaterialTheme.typography.titleMediumEmphasized
                 )
                 Text(
                     text = "Choose how long apps stay unlocked when paused",
@@ -1262,49 +1434,33 @@ fun QuickTilePauseSheetContent(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            pauseOptions.forEach { (mins, details) ->
+        Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+            pauseOptions.forEachIndexed { idx, (mins, details) ->
                 val (title, description) = details
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .selectable(
-                            selected = currentPauseMinutes == mins,
-                            onClick = { onSelectDuration(mins) },
-                            role = Role.RadioButton
-                        ),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (currentPauseMinutes == mins)
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                        else
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .padding(16.dp)
-                            .fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(
-                            selected = currentPauseMinutes == mins,
-                            onClick = null
+                val selected = currentPauseMinutes == mins
+                SegmentedListItem(
+                    selected = selected,
+                    onClick = { onSelectDuration(mins) },
+                    shapes = ListItemDefaults.segmentedShapes(idx, pauseOptions.size),
+                    colors = ListItemDefaults.segmentedColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                    ),
+                    leadingContent = {
+                        RadioButton(selected = selected, onClick = null)
+                    },
+                    supportingContent = {
+                        Text(
+                            text = description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = description,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
                     }
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.bodyLargeEmphasized
+                    )
                 }
             }
         }
@@ -1348,7 +1504,7 @@ fun SecurityPrivacyFaqCard() {
     SettingsCard {
         SettingsCategoryHeader(
             title = "Help & Privacy",
-            icon = Icons.Default.Info,
+            iconRes = PixelGuardIcons.Drawables.InfoFilled,
             badgeText = "FAQ"
         )
 
@@ -1413,7 +1569,7 @@ fun FaqAccordionItem(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Icon(
-                imageVector = Icons.Default.ExpandMore,
+                painter = PixelGuardIcons.Outlined.ExpandMore,
                 contentDescription = if (isExpanded) "Collapse" else "Expand",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
@@ -1448,10 +1604,11 @@ fun FaqAccordionItem(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SettingsCategoryHeader(
     title: String,
-    icon: ImageVector,
+    @DrawableRes iconRes: Int,
     badgeText: String? = null
 ) {
     Row(
@@ -1463,12 +1620,12 @@ fun SettingsCategoryHeader(
         Box(
             modifier = Modifier
                 .size(32.dp)
-                .clip(CircleShape)
+                .clip(PixelExpressiveShapes.securityCrestShape())
                 .background(MaterialTheme.colorScheme.primaryContainer),
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = icon,
+                painter = painterResource(iconRes),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier.size(18.dp)
@@ -1477,8 +1634,7 @@ fun SettingsCategoryHeader(
         Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.titleMediumEmphasized,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
             maxLines = 1,
@@ -1488,7 +1644,7 @@ fun SettingsCategoryHeader(
             Spacer(modifier = Modifier.width(8.dp))
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(MaterialTheme.shapes.small)
                     .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
                     .padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
@@ -1509,7 +1665,7 @@ fun SettingsCategoryHeader(
 fun SettingsCard(content: @Composable () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = MaterialTheme.shapes.largeIncreased,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer
@@ -1521,11 +1677,12 @@ fun SettingsCard(content: @Composable () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SettingsSwitchRow(
     title: String,
     subtitle: String,
-    icon: ImageVector,
+    @DrawableRes iconRes: Int,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
@@ -1536,12 +1693,12 @@ fun SettingsSwitchRow(
         Box(
             modifier = Modifier
                 .size(36.dp)
-                .clip(CircleShape)
+                .clip(PixelExpressiveShapes.securityCrestShape())
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = icon,
+                painter = painterResource(iconRes),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(19.dp)
@@ -1551,8 +1708,7 @@ fun SettingsSwitchRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                fontWeight = FontWeight.SemiBold,
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.titleMediumEmphasized
             )
             Text(
                 text = subtitle,
@@ -1565,11 +1721,12 @@ fun SettingsSwitchRow(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SettingsActionRow(
     title: String,
     subtitle: String,
-    icon: ImageVector,
+    @DrawableRes iconRes: Int,
     badgeText: String? = null,
     onClick: () -> Unit
 ) {
@@ -1582,12 +1739,12 @@ fun SettingsActionRow(
         Box(
             modifier = Modifier
                 .size(36.dp)
-                .clip(CircleShape)
+                .clip(PixelExpressiveShapes.securityCrestShape())
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = icon,
+                painter = painterResource(iconRes),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(19.dp)
@@ -1598,8 +1755,7 @@ fun SettingsActionRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = title,
-                    fontWeight = FontWeight.SemiBold,
-                    style = MaterialTheme.typography.titleMedium
+                    style = MaterialTheme.typography.titleMediumEmphasized
                 )
                 if (badgeText != null) {
                     Spacer(modifier = Modifier.width(8.dp))

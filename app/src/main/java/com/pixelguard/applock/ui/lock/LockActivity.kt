@@ -138,7 +138,10 @@ class LockActivity : FragmentActivity() {
             }
             val effectiveAnimations = prefs.isAnimationsEnabled && systemAnimationsEnabled
 
-            PixelAppLockTheme(darkTheme = true) {
+            PixelAppLockTheme(
+                darkTheme = true,
+                animationsEnabled = effectiveAnimations
+            ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()

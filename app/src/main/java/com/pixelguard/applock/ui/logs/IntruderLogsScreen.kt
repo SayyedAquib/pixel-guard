@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,35 +17,39 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.NoPhotography
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.filled.ZoomIn
+import com.pixelguard.applock.ui.theme.PixelExpressiveShapes
+import com.pixelguard.applock.ui.theme.PixelGuardIcons
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.nonInteractiveScrollbar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -69,9 +74,8 @@ import com.pixelguard.applock.ui.main.MainViewModel
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun IntruderLogsScreen(
     viewModel: MainViewModel,
@@ -80,25 +84,48 @@ fun IntruderLogsScreen(
     val intruders by viewModel.intruderRecords.collectAsState()
     var selectedRecordForPreview by remember { mutableStateOf<IntruderRecord?>(null) }
     var showClearAllConfirm by remember { mutableStateOf(false) }
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val listState = rememberLazyListState()
 
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            TopAppBar(
-                title = { Text(text = stringResource(R.string.intruders_title), fontWeight = FontWeight.Bold) },
+            MediumFlexibleTopAppBar(
+                title = {
+                    Text(
+                        text = stringResource(R.string.intruders_title),
+                        style = MaterialTheme.typography.headlineMediumEmphasized
+                    )
+                },
+                subtitle = {
+                    Text(
+                        text = if (intruders.isEmpty()) "No unauthorized attempts" else "${intruders.size} attempt(s) logged",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (intruders.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+                    )
+                },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
+                    IconButton(
+                        onClick = onNavigateBack,
+                        shapes = IconButtonDefaults.shapes()
+                    ) {
+                        Icon(painter = PixelGuardIcons.Outlined.ArrowBack, contentDescription = stringResource(R.string.common_back))
                     }
                 },
                 actions = {
                     if (intruders.isNotEmpty()) {
-                        IconButton(onClick = { showClearAllConfirm = true }) {
-                            Icon(imageVector = Icons.Default.DeleteSweep, contentDescription = stringResource(R.string.intruders_clear_all))
+                        IconButton(
+                            onClick = { showClearAllConfirm = true },
+                            shapes = IconButtonDefaults.shapes()
+                        ) {
+                            Icon(painter = PixelGuardIcons.Outlined.DeleteSweep, contentDescription = stringResource(R.string.intruders_clear_all))
                         }
                     }
                 },
+                scrollBehavior = scrollBehavior,
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
                 )
             )
         }
@@ -113,13 +140,13 @@ fun IntruderLogsScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(
                         modifier = Modifier
-                            .size(72.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                            .size(76.dp)
+                            .clip(PixelExpressiveShapes.shieldSoftBurstShape())
+                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Shield,
+                            painter = PixelGuardIcons.Outlined.Shield,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(36.dp)
@@ -128,8 +155,7 @@ fun IntruderLogsScreen(
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
                         text = stringResource(R.string.intruders_empty_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        style = MaterialTheme.typography.titleMediumEmphasized
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
@@ -140,16 +166,30 @@ fun IntruderLogsScreen(
                 }
             }
         } else {
+            val scrollIndicatorState = listState.scrollIndicatorState
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .let { base ->
+                        if (scrollIndicatorState != null) {
+                            base.nonInteractiveScrollbar(
+                                state = scrollIndicatorState,
+                                orientation = Orientation.Vertical
+                            )
+                        } else {
+                            base
+                        }
+                    },
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
             ) {
-                items(intruders, key = { it.id }) { record ->
+                itemsIndexed(intruders, key = { _, record -> record.id }) { index, record ->
                     IntruderRecordCard(
                         record = record,
+                        index = index,
+                        totalCount = intruders.size,
                         onClick = { selectedRecordForPreview = record },
                         onDelete = { viewModel.deleteIntruderRecord(record.id) }
                     )
@@ -158,14 +198,17 @@ fun IntruderLogsScreen(
         }
     }
 
-    // Photo Preview Dialog with Pinch-to-Zoom & Incident Metadata
+    // Photo Preview Dialog with Pinch-to-Zoom, HorizontalFloatingToolbar & Incident Metadata
     selectedRecordForPreview?.let { record ->
-        val bitmap = rememberDecryptedBitmap(record.photoPath, maxDimension = 1080)
+        val (bitmap, isDecoding) = rememberDecryptedBitmapState(record.photoPath, maxDimension = 1080)
 
         AlertDialog(
             onDismissRequest = { selectedRecordForPreview = null },
             title = {
-                Text(text = "Attempted: ${record.targetAppName}")
+                Text(
+                    text = "Attempted: ${record.targetAppName}",
+                    style = MaterialTheme.typography.titleLargeEmphasized
+                )
             },
             text = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -176,8 +219,8 @@ fun IntruderLogsScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(280.dp)
-                                .clip(RoundedCornerShape(16.dp))
+                                .height(260.dp)
+                                .clip(MaterialTheme.shapes.large)
                                 .background(MaterialTheme.colorScheme.surface)
                                 .pointerInput(Unit) {
                                     detectTransformGestures { _, pan, zoom, _ ->
@@ -205,16 +248,60 @@ fun IntruderLogsScreen(
                                 contentScale = ContentScale.Fit
                             )
                         }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        HorizontalFloatingToolbar(
+                            expanded = true
+                        ) {
+                            FilledTonalIconButton(
+                                onClick = {
+                                    scale = (scale - 0.5f).coerceAtLeast(1f)
+                                    if (scale == 1f) offset = Offset.Zero
+                                },
+                                shapes = IconButtonDefaults.shapes()
+                            ) {
+                                Icon(painter = PixelGuardIcons.Outlined.ZoomOut, contentDescription = "Zoom out")
+                            }
+                            Spacer(modifier = Modifier.width(4.dp))
+                            FilledTonalIconButton(
+                                onClick = {
+                                    scale = 1f
+                                    offset = Offset.Zero
+                                },
+                                shapes = IconButtonDefaults.shapes()
+                            ) {
+                                Icon(painter = PixelGuardIcons.Outlined.FitScreen, contentDescription = "Reset zoom")
+                            }
+                            Spacer(modifier = Modifier.width(4.dp))
+                            FilledTonalIconButton(
+                                onClick = { scale = (scale + 0.5f).coerceAtMost(3.5f) },
+                                shapes = IconButtonDefaults.shapes()
+                            ) {
+                                Icon(painter = PixelGuardIcons.Outlined.ZoomIn, contentDescription = "Zoom in")
+                            }
+                        }
+                    } else if (isDecoding) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(200.dp)
+                                .clip(MaterialTheme.shapes.large)
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            ContainedLoadingIndicator(polygons = PixelExpressiveShapes.LoadingPolygons)
+                        }
                     } else {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(200.dp)
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(MaterialTheme.shapes.large)
                                 .background(MaterialTheme.colorScheme.surfaceVariant),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(imageVector = Icons.Default.NoPhotography, contentDescription = null)
+                            Icon(painter = PixelGuardIcons.Outlined.NoPhotography, contentDescription = null)
                         }
                     }
 
@@ -228,13 +315,13 @@ fun IntruderLogsScreen(
                     ) {
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(MaterialTheme.shapes.small)
                                 .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f))
                                 .padding(horizontal = 8.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Warning,
+                                painter = PixelGuardIcons.Filled.Warning,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.size(13.dp)
@@ -251,13 +338,13 @@ fun IntruderLogsScreen(
                         if (bitmap != null) {
                             Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(MaterialTheme.shapes.small)
                                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                                     .padding(horizontal = 8.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.ZoomIn,
+                                    painter = PixelGuardIcons.Outlined.ZoomIn,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(13.dp)
@@ -274,7 +361,8 @@ fun IntruderLogsScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    val formattedDate = SimpleDateFormat("MMM dd, yyyy 'at' hh:mm:ss a", Locale.getDefault())
+                    val locale = LocalLocale.current.platformLocale
+                    val formattedDate = SimpleDateFormat("MMM dd, yyyy 'at' hh:mm:ss a", locale)
                         .format(Date(record.timestamp))
 
                     Text(
@@ -285,7 +373,10 @@ fun IntruderLogsScreen(
                 }
             },
             confirmButton = {
-                Button(onClick = { selectedRecordForPreview = null }) {
+                Button(
+                    onClick = { selectedRecordForPreview = null },
+                    shapes = ButtonDefaults.shapes()
+                ) {
                     Text(stringResource(R.string.common_close))
                 }
             }
@@ -296,20 +387,24 @@ fun IntruderLogsScreen(
     if (showClearAllConfirm) {
         AlertDialog(
             onDismissRequest = { showClearAllConfirm = false },
-            title = { Text(stringResource(R.string.intruders_clear_confirm_title)) },
+            title = { Text(stringResource(R.string.intruders_clear_confirm_title), style = MaterialTheme.typography.titleLargeEmphasized) },
             text = { Text(stringResource(R.string.intruders_clear_confirm_desc)) },
             confirmButton = {
                 Button(
                     onClick = {
                         viewModel.clearAllIntruders()
                         showClearAllConfirm = false
-                    }
+                    },
+                    shapes = ButtonDefaults.shapes()
                 ) {
                     Text(stringResource(R.string.intruders_clear_confirm_btn))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showClearAllConfirm = false }) {
+                TextButton(
+                    onClick = { showClearAllConfirm = false },
+                    shapes = ButtonDefaults.shapes()
+                ) {
                     Text(stringResource(R.string.common_cancel))
                 }
             }
@@ -317,72 +412,75 @@ fun IntruderLogsScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun IntruderRecordCard(
     record: IntruderRecord,
+    index: Int,
+    totalCount: Int,
     onClick: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val bitmap = rememberDecryptedBitmap(record.photoPath)
+    val (bitmap, _) = rememberDecryptedBitmapState(record.photoPath)
+    val locale = LocalLocale.current.platformLocale
+    val dateStr = SimpleDateFormat("MMM d, hh:mm a", locale).format(Date(record.timestamp))
 
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() },
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-    ) {
-        Row(
-            modifier = Modifier
-                .padding(12.dp)
-                .fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+    SegmentedListItem(
+        onClick = onClick,
+        shapes = ListItemDefaults.shapes(),
+        colors = ListItemDefaults.segmentedColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ),
+        verticalAlignment = Alignment.CenterVertically,
+        leadingContent = {
             if (bitmap != null) {
                 Image(
                     bitmap = bitmap.asImageBitmap(),
                     contentDescription = null,
                     modifier = Modifier
                         .size(56.dp)
-                        .clip(RoundedCornerShape(10.dp)),
+                        .clip(MaterialTheme.shapes.small),
                     contentScale = ContentScale.Crop
                 )
             } else {
                 Box(
                     modifier = Modifier
                         .size(56.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.surface),
+                        .clip(MaterialTheme.shapes.small)
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(imageVector = Icons.Default.NoPhotography, contentDescription = null)
+                    Icon(painter = PixelGuardIcons.Outlined.NoPhotography, contentDescription = null)
                 }
             }
-
-            Spacer(modifier = Modifier.width(14.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Attempted: ${record.targetAppName}",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                val dateStr = SimpleDateFormat("MMM d, hh:mm a", Locale.getDefault()).format(Date(record.timestamp))
-                Text(
-                    text = dateStr,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            IconButton(onClick = onDelete) {
-                Icon(
-                    imageVector = Icons.Default.Delete,
-                    contentDescription = stringResource(R.string.common_delete),
-                    tint = MaterialTheme.colorScheme.error
-                )
+        },
+        supportingContent = {
+            Text(
+                text = dateStr,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = onDelete,
+                    shapes = IconButtonDefaults.shapes(),
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    Icon(
+                        painter = PixelGuardIcons.Outlined.Delete,
+                        contentDescription = stringResource(R.string.common_delete),
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                }
             }
         }
+    ) {
+        Text(
+            text = "Attempted: ${record.targetAppName}",
+            style = MaterialTheme.typography.titleSmallEmphasized
+        )
     }
 }
 
@@ -414,12 +512,16 @@ private fun decodeSampledBitmap(bytes: ByteArray, maxDim: Int): android.graphics
 }
 
 @Composable
-fun rememberDecryptedBitmap(photoPath: String, maxDimension: Int = 400): android.graphics.Bitmap? {
+fun rememberDecryptedBitmapState(photoPath: String, maxDimension: Int = 400): Pair<android.graphics.Bitmap?, Boolean> {
     val cacheKey = "$photoPath:$maxDimension"
     var bitmap by remember(cacheKey) { mutableStateOf(intruderBitmapCache.get(cacheKey)) }
+    var isDecoding by remember(cacheKey) { mutableStateOf(bitmap == null && photoPath.isNotBlank()) }
     LaunchedEffect(cacheKey) {
-        if (bitmap != null) return@LaunchedEffect
-        withContext(Dispatchers.IO) {
+        if (bitmap != null) {
+            isDecoding = false
+            return@LaunchedEffect
+        }
+        val decodedResult = withContext(Dispatchers.IO) {
             try {
                 val file = File(photoPath)
                 if (file.exists()) {
@@ -433,19 +535,20 @@ fun rememberDecryptedBitmap(photoPath: String, maxDimension: Int = 400): android
                     } catch (_: Throwable) {
                         bytes
                     }
-                    if (decryptedBytes != null) {
-                        val decoded = decodeSampledBitmap(decryptedBytes, maxDimension)
-                        if (decoded != null) {
-                            intruderBitmapCache.put(cacheKey, decoded)
-                            bitmap = decoded
-                        }
+                    decodeSampledBitmap(decryptedBytes, maxDimension)?.also { decoded ->
+                        intruderBitmapCache.put(cacheKey, decoded)
                     }
+                } else {
+                    null
                 }
             } catch (e: Exception) {
                 if (BuildConfig.DEBUG) android.util.Log.e("IntruderLogsScreen", "Failed to decode photo: ${e.message}")
+                null
             }
         }
+        bitmap = decodedResult
+        isDecoding = false
     }
-    return bitmap
+    return bitmap to isDecoding
 }
 

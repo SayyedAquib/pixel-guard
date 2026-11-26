@@ -56,23 +56,31 @@ class AppLockRepositoryImpl(
         }
         repoScope.launch {
             kotlinx.coroutines.flow.combine(lockedPackages, preferences) { pkgs, prefs ->
-                com.pixelguard.applock.data.local.SecuritySnapshot(
-                    lockedPackages = pkgs,
-                    isSettingsProtected = prefs.isSettingsProtected,
-                    isPlayStoreProtected = prefs.isPlayStoreProtected,
-                    isScheduleEnabled = prefs.isScheduleEnabled,
-                    scheduleStartHour = prefs.scheduleStartHour,
-                    scheduleEndHour = prefs.scheduleEndHour,
-                    gracePeriodSeconds = prefs.gracePeriodSeconds,
-                    isPerAppGraceEnabled = prefs.isPerAppGraceEnabled,
-                    appGracePeriodsJson = prefs.appGracePeriodsJson,
-                    isNotificationShieldEnabled = prefs.isNotificationShieldEnabled,
-                    notificationExemptPackagesJson = prefs.notificationExemptPackagesJson
-                )
+                toSecuritySnapshot(pkgs, prefs)
             }.collect { snapshot ->
                 com.pixelguard.applock.data.local.SecuritySnapshotManager.saveSnapshot(context, snapshot)
             }
         }
+    }
+
+    private fun toSecuritySnapshot(pkgs: Set<String>, prefs: LockPreferences) =
+        com.pixelguard.applock.data.local.SecuritySnapshot(
+            lockedPackages = pkgs,
+            isSettingsProtected = prefs.isSettingsProtected,
+            isPlayStoreProtected = prefs.isPlayStoreProtected,
+            isScheduleEnabled = prefs.isScheduleEnabled,
+            scheduleStartHour = prefs.scheduleStartHour,
+            scheduleEndHour = prefs.scheduleEndHour,
+            gracePeriodSeconds = prefs.gracePeriodSeconds,
+            isPerAppGraceEnabled = prefs.isPerAppGraceEnabled,
+            appGracePeriodsJson = prefs.appGracePeriodsJson,
+            isNotificationShieldEnabled = prefs.isNotificationShieldEnabled,
+            notificationExemptPackagesJson = prefs.notificationExemptPackagesJson
+        )
+
+    private suspend fun persistSnapshotNow() = withContext(Dispatchers.IO) {
+        val snapshot = toSecuritySnapshot(lockedPackages.first(), preferences.first())
+        com.pixelguard.applock.data.local.SecuritySnapshotManager.saveSnapshot(context, snapshot)
     }
 
     override suspend fun setAppLocked(packageName: String, locked: Boolean) {
@@ -80,6 +88,7 @@ class AppLockRepositoryImpl(
         if (locked) {
             com.pixelguard.applock.domain.usecase.SessionManager.lockPackage(packageName)
         }
+        persistSnapshotNow()
     }
 
     override suspend fun lockAllSensitiveApps(sensitivePackages: List<String>) {
@@ -87,21 +96,25 @@ class AppLockRepositoryImpl(
         current.addAll(sensitivePackages)
         preferencesDataStore.setLockedPackages(current)
         sensitivePackages.forEach { com.pixelguard.applock.domain.usecase.SessionManager.lockPackage(it) }
+        persistSnapshotNow()
     }
 
     override suspend fun unlockPackages(packages: List<String>) {
         val current = lockedPackages.first().toMutableSet()
         current.removeAll(packages.toSet())
         preferencesDataStore.setLockedPackages(current)
+        persistSnapshotNow()
     }
 
     override suspend fun unlockAllApps() {
         preferencesDataStore.setLockedPackages(emptySet())
         com.pixelguard.applock.domain.usecase.SessionManager.clearAllSessions()
+        persistSnapshotNow()
     }
 
     override suspend fun updatePreferences(preferences: LockPreferences) {
         preferencesDataStore.updatePreferences(preferences)
+        persistSnapshotNow()
     }
 
     override suspend fun hasPinSet(): Boolean {

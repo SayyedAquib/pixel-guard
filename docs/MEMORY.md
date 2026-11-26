@@ -1,7 +1,7 @@
 # Project Memory
 
 ## Current Status
-- **App Status**: Fully functional, compiling cleanly (`BUILD SUCCESSFUL`), hardened with PBKDF2 (200K iterations) & log sanitization, and installed on the connected **Google Pixel 9** (Android 17, `tokay`).
+- **App Status**: Fully functional, upgraded to **Compose Material 3 `1.5.0`** (`composeBom = "2026.11.01"`, `AGP 9.5.3`, `Kotlin 2.3.20`, `Gradle 9.6.0`, `compileSdk 37.1`), compiling cleanly with `lintDebug` (0 errors) and deployed (`app-release.apk`, 5.64 MB) on connected **Google Pixel 9** (`53201VDAQ00067`, Android 17).
 - **Display Status**: Native Pixel 9 LTPO Actua Smooth Display enabled (dynamic 1Hz–120Hz VRR pacing, saving battery when static and boosting to 120Hz during touch/scroll).
 - **Battery & Thermal Footprint**: Ultra-low CPU wakeups (typeWindowStateChanged only, 50ms throttle, screen-off monitoring suspension, Camera ISP 10s cooldown).
 - **Biometric Status**: Zero-tap Pixel 9 ultrasonic fingerprint / Face Unlock prompts automatically on locked app open with custom Master PIN fallback.
@@ -509,24 +509,28 @@
         - **Success State Lockout Purge**: Explicitly set `currentLockout = 0` on `LockVerificationState.Success` in `LockOverlayScreen.kt`.
         - **Double-Increment Defect Remediation**: Removed secondary calls to `SessionManager.incrementFailedAttempts()` in `MainViewModel.verifySelfPin()` and `verifyMasterPinForChange()`, ensuring wrong PIN attempts are recorded exactly once by `AppLockRepositoryImpl`.
         - **UI Test Parity**: Authored `unlockSuccessAndVerifying_neverDisplaysLockoutBanner` in `LockOverlayScreenUiTest.kt`.
+    17. **Material 3 1.5.0 Expressive Design System, Material Symbols Rounded & Race Remediation (ADR 066)**:
+        - **Toolchain Upgrade**: Upgraded to Gradle `9.6.0`, AGP `9.5.3` (built-in Kotlin), Kotlin `2.3.20`, `compileSdk 37.1`, Compose BOM `2026.11.01` (`material3:1.5.0`, `material3-ripple:1.5.0`, Compose `1.13.0`), `graphics-shapes:1.0.1`, and removed `material-icons-extended`.
+        - **Theme & Iconography**: Added `Shape.kt` (`PixelGuardShapes` 8-tier `Shapes` + `PixelExpressiveShapes` `MaterialShapes` polygons), updated `Type.kt` with all 30 baseline + `*Emphasized` styles, expanded `Color.kt`, wired `MaterialExpressiveTheme` + `MotionScheme` + `InsetFocusRingThemeConfiguration` in `Theme.kt`, and bundled 83 Material Symbols Rounded (`ic_ms_*.xml`) drawables via `PixelGuardIcons.kt`.
+        - **Screen Modernization**: Updated `MainActivity`, `LockActivity`, `MainScreen`, `SettingsScreen`, `OnboardingScreen`, `LockOverlayScreen`, and `IntruderLogsScreen` with `TopAppBar` subtitles, `MediumFlexibleTopAppBar`, `CircularWavyProgressIndicator`, `LinearWavyProgressIndicator`, `ContainedLoadingIndicator`, `LoadingIndicator`, `DropdownMenuPopup`/`DropdownMenuGroup`/`SelectableDropdownMenuItem`, `ButtonGroup`, `FloatingActionButtonMenu`, `HorizontalFloatingToolbar`, `SegmentedListItem`, `nonInteractiveScrollbar`, `TimePickerDialog`, `rememberBottomSheetState`, and press-morphing button/chip shapes.
+        - **Reliability & Lint Fixes**: Guarded `BootReceiver` `goAsync()` nullable return for Robolectric; flushed `SecuritySnapshotManager` synchronously via `AppLockRepositoryImpl.persistSnapshotNow()` eliminating `coldStart_loadsSecuritySnapshotImmediatelyOnCreate` async race; migrated `IntruderLogsScreen` locale formatting to `LocalLocale.current.platformLocale` and captured `stringResource()` values in `OnboardingScreen` for clean `lintDebug`.
+        - **Verification**: All **208** tests across **17** suites pass (`testDebugUnitTest`), `lintDebug` passes with **0** errors, and signed production `app-release.apk` (**5.64 MB**) deployed and smoke-tested cleanly on Pixel 9 (`53201VDAQ00067`).
 
 ## Next Steps
-- When Google Pixel 9 is reconnected via ADB (`adb connect` or USB), execute:
-  `adb install -r -d "app\build\outputs\apk\release\app-release.apk"`
-- Upload `app-release.apk` to Google Play Console with FGS `specialUse` justification from `docs/STORE_SUBMISSION.md`.
+- Upload verified `app-release.apk` to Google Play Console with FGS `specialUse` justification from `docs/STORE_SUBMISSION.md`.
 - Host `docs/PRIVACY_POLICY.md` on public URL (e.g. GitHub Pages) and link in Play Console.
 
 ## Things to Be Careful About
 - Never run Gradle without setting `$env:JAVA_HOME` and `$env:ANDROID_HOME`.
 - Never call synchronous `toBitmap()` inside `@Composable` drawing or layout code.
-- Always use `BypassSandbox: true` when running Gradle builds or ADB commands.
-- Never deploy debug builds (`app-debug.apk`) to physical devices; ALWAYS deploy production release builds (`app-release.apk`).
+- Always run `lintDebug` and `assembleRelease` before device deployment; never deploy debug builds (`app-debug.apk`).
+- Keep `PixelGuardIcons.Drawables` resource references as non-`const val` under AGP 9 `nonFinalResIds`.
 
 ## Session Handoff
 - Repository state:
-  - Unit & Compose UI Tests: 188 tests passing across 16 test suites (100% pass rate).
-  - Instrumented Test Baseline: `KeyStoreInstrumentedTest.kt` established in `app/src/androidTest/`.
-  - Production Build: Signed minified release binary compiled via R8 (`app\build\outputs\apk\release\app-release.apk`, 5.48 MB).
-  - Store Readiness: `docs/PRIVACY_POLICY.md` and `docs/STORE_SUBMISSION.md` complete and fully compliant with Android 14+ FGS `specialUse` policy.
+  - Unit & Compose UI Tests: **208** tests passing across **17** test suites (`0` failures, `0` errors).
+  - Lint: `.\gradlew.bat lintDebug` passes with **0** errors.
+  - Instrumented Test Baseline: `KeyStoreInstrumentedTest.kt` in `app/src/androidTest/`.
+  - Production Build & Deploy: Signed minified release binary compiled via R8 (`app\build\outputs\apk\release\app-release.apk`, **5.64 MB**) installed and smoke-verified on Pixel 9 (`53201VDAQ00067`).
   - Zero cloud leakage, zero hardcoded secrets, zero ephemeral clutter in workspace root.
 

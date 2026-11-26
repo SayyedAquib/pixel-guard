@@ -33,21 +33,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Accessibility
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.Security
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.annotation.DrawableRes
+import com.pixelguard.applock.ui.theme.PixelExpressiveShapes
+import com.pixelguard.applock.ui.theme.PixelGuardIcons
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -55,6 +53,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.WavyProgressIndicatorDefaults
+import androidx.compose.material3.nonInteractiveScrollbar
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -71,7 +71,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -93,6 +93,7 @@ import com.pixelguard.applock.ui.main.MainViewModel
 
 private const val MASTER_PIN_LENGTH = 6
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun OnboardingScreen(
     viewModel: MainViewModel,
@@ -136,26 +137,57 @@ fun OnboardingScreen(
     }
 
     Scaffold { padding ->
+        val scrollIndicatorState = scrollState.scrollIndicatorState
+        val isPinConfigured by viewModel.hasPinSet.collectAsState()
+        val stepsCompleted = listOf(
+            permissionStatus.hasUsagePermission,
+            permissionStatus.hasOverlayPermission,
+            isPinConfigured == true
+        ).count { it }
+        val stepProgress by animateFloatAsState(
+            targetValue = (stepsCompleted / 3f).coerceAtLeast(0.15f),
+            animationSpec = MaterialTheme.motionScheme.slowEffectsSpec(),
+            label = "onboarding_step_progress"
+        )
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .imePadding()
+                .let { base ->
+                    if (scrollIndicatorState != null) {
+                        base.nonInteractiveScrollbar(
+                            state = scrollIndicatorState,
+                            orientation = Orientation.Vertical
+                        )
+                    } else {
+                        base
+                    }
+                }
                 .padding(horizontal = 20.dp)
                 .verticalScroll(scrollState),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            Spacer(modifier = Modifier.height(14.dp))
+
+            LinearWavyProgressIndicator(
+                progress = { stepProgress },
+                modifier = Modifier.fillMaxWidth(),
+                amplitude = WavyProgressIndicatorDefaults.indicatorAmplitude
+            )
+
             Spacer(modifier = Modifier.height(16.dp))
 
             Box(
                 modifier = Modifier
-                    .size(68.dp)
-                    .clip(CircleShape)
+                    .size(72.dp)
+                    .clip(PixelExpressiveShapes.securityCrestShape())
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.Security,
+                    painter = PixelGuardIcons.Filled.Security,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.size(36.dp)
@@ -166,8 +198,7 @@ fun OnboardingScreen(
 
             Text(
                 text = "Welcome to Pixel Guard",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.headlineMediumEmphasized,
                 color = MaterialTheme.colorScheme.onSurface
             )
 
@@ -187,7 +218,7 @@ fun OnboardingScreen(
             if (!permissionStatus.isAllGranted) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = MaterialTheme.shapes.largeIncreased,
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
                     )
@@ -198,13 +229,13 @@ fun OnboardingScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
+                                .size(34.dp)
+                                .clip(PixelExpressiveShapes.securityCrestShape())
                                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Info,
+                                painter = PixelGuardIcons.Filled.Info,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp)
@@ -214,8 +245,7 @@ fun OnboardingScreen(
                         Column {
                             Text(
                                 text = "Important: Restricted Settings",
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.titleSmall
+                                style = MaterialTheme.typography.titleSmallEmphasized
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
@@ -227,10 +257,10 @@ fun OnboardingScreen(
                             Spacer(modifier = Modifier.height(10.dp))
                             OutlinedButton(
                                 onClick = { openAppInfo(context) },
-                                shape = RoundedCornerShape(8.dp),
+                                shapes = ButtonDefaults.shapes(),
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                             ) {
-                                Text(text = stringResource(R.string.onboarding_btn_open_app_info), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                Text(text = stringResource(R.string.onboarding_btn_open_app_info), style = MaterialTheme.typography.labelMediumEmphasized)
                             }
                         }
                     }
@@ -247,7 +277,7 @@ fun OnboardingScreen(
                 description = stringResource(R.string.onboarding_perm_accessibility_desc),
                 isRequired = true,
                 isGranted = permissionStatus.hasUsagePermission,
-                icon = Icons.Default.Security,
+                iconRes = PixelGuardIcons.Drawables.SecurityFilled,
                 onGrant = { openUsageAccessSettings(context) }
             )
 
@@ -259,7 +289,7 @@ fun OnboardingScreen(
                 description = stringResource(R.string.onboarding_perm_overlay_desc),
                 isRequired = true,
                 isGranted = permissionStatus.hasOverlayPermission,
-                icon = Icons.Default.Layers,
+                iconRes = PixelGuardIcons.Drawables.LayersFilled,
                 onGrant = { openOverlaySettings(context) }
             )
 
@@ -272,7 +302,7 @@ fun OnboardingScreen(
                 isRequired = false,
                 isGranted = permissionStatus.hasNotificationPermission,
                 isSkipped = isNotificationSkipped,
-                icon = Icons.Default.NotificationsActive,
+                iconRes = PixelGuardIcons.Drawables.NotificationsActiveFilled,
                 onGrant = {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -285,7 +315,6 @@ fun OnboardingScreen(
                 onSkip = { isNotificationSkipped = true }
             )
 
-            val isPinConfigured by viewModel.hasPinSet.collectAsState()
             var newPin by remember { mutableStateOf("") }
             var confirmPin by remember { mutableStateOf("") }
             var pinError by remember { mutableStateOf<String?>(null) }
@@ -295,7 +324,7 @@ fun OnboardingScreen(
 
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
+                    shape = MaterialTheme.shapes.largeIncreased,
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant
                     )
@@ -305,12 +334,12 @@ fun OnboardingScreen(
                             Box(
                                 modifier = Modifier
                                     .size(40.dp)
-                                    .clip(CircleShape)
+                                    .clip(PixelExpressiveShapes.securityCrestShape())
                                     .background(MaterialTheme.colorScheme.primaryContainer),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Lock,
+                                    painter = PixelGuardIcons.Filled.Lock,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.size(22.dp)
@@ -320,8 +349,7 @@ fun OnboardingScreen(
                             Column {
                                 Text(
                                     text = stringResource(R.string.onboarding_step2_title),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
+                                    style = MaterialTheme.typography.titleMediumEmphasized,
                                 )
                                 Text(
                                     text = stringResource(R.string.onboarding_step2_desc),
@@ -334,15 +362,17 @@ fun OnboardingScreen(
                         Spacer(modifier = Modifier.height(16.dp))
 
                         val focusManager = LocalFocusManager.current
+                        val pinWeakMessage = stringResource(R.string.onboarding_pin_weak)
+                        val pinMismatchMessage = stringResource(R.string.onboarding_pin_mismatch)
 
                         fun submitPin() {
                             focusManager.clearFocus()
                             if (newPin.length != MASTER_PIN_LENGTH) {
-                                pinError = context.getString(R.string.onboarding_pin_weak)
+                                pinError = pinWeakMessage
                             } else if (CryptoManager.isWeakPin(newPin)) {
-                                pinError = context.getString(R.string.onboarding_pin_weak)
+                                pinError = pinWeakMessage
                             } else if (newPin != confirmPin) {
-                                pinError = context.getString(R.string.onboarding_pin_mismatch)
+                                pinError = pinMismatchMessage
                             } else {
                                 viewModel.setMasterPin(newPin) { recoveryCode ->
                                     generatedRecoveryCode = recoveryCode
@@ -412,12 +442,12 @@ fun OnboardingScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(50.dp),
-                            shape = RoundedCornerShape(12.dp),
+                            shapes = ButtonDefaults.shapes(),
                             enabled = newPin.length == MASTER_PIN_LENGTH && confirmPin.length == MASTER_PIN_LENGTH
                         ) {
                             Text(
                                 text = stringResource(R.string.onboarding_btn_save_pin),
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelLargeEmphasized,
                                 fontSize = 15.sp
                             )
                         }
@@ -448,12 +478,12 @@ fun OnboardingScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp),
-                    shape = RoundedCornerShape(14.dp),
+                    shapes = ButtonDefaults.shapes(),
                     enabled = true
                 ) {
                     Text(
                         text = buttonText,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleSmallEmphasized,
                         fontSize = 16.sp
                     )
                 }
@@ -482,18 +512,25 @@ fun OnboardingScreen(
         AlertDialog(
             onDismissRequest = { /* Require explicit confirmation button */ },
             icon = {
-                Icon(
-                    imageVector = Icons.Default.Key,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(28.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(PixelExpressiveShapes.recoveryGemShape())
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = PixelGuardIcons.Filled.Key,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
             },
             title = {
                 Text(
                     text = stringResource(R.string.onboarding_recovery_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleLargeEmphasized,
                     textAlign = TextAlign.Center
                 )
             },
@@ -511,7 +548,7 @@ fun OnboardingScreen(
                     Spacer(modifier = Modifier.height(16.dp))
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                     ) {
@@ -528,17 +565,18 @@ fun OnboardingScreen(
                         )
                     }
                     Spacer(modifier = Modifier.height(12.dp))
+                    val copiedMessage = stringResource(R.string.common_copied)
                     OutlinedButton(
                         onClick = {
                             clipboardManager.setText(AnnotatedString(recoveryCode))
                             isCopied = true
-                            Toast.makeText(context, context.getString(R.string.common_copied), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, copiedMessage, Toast.LENGTH_SHORT).show()
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp)
+                        shapes = ButtonDefaults.shapes()
                     ) {
                         Icon(
-                            imageVector = if (isCopied) Icons.Default.Check else Icons.Default.Info,
+                            painter = if (isCopied) PixelGuardIcons.Outlined.Check else PixelGuardIcons.Outlined.Info,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
@@ -554,29 +592,30 @@ fun OnboardingScreen(
                         onComplete()
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp)
+                    shapes = ButtonDefaults.shapes()
                 ) {
-                    Text(text = stringResource(R.string.onboarding_btn_confirm_recovery), fontWeight = FontWeight.Bold)
+                    Text(text = stringResource(R.string.onboarding_btn_confirm_recovery), style = MaterialTheme.typography.labelLargeEmphasized)
                 }
             }
         )
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PermissionCard(
     title: String,
     description: String,
     isRequired: Boolean,
     isGranted: Boolean,
-    icon: ImageVector,
+    @DrawableRes iconRes: Int,
     onGrant: () -> Unit,
     isSkipped: Boolean = false,
     onSkip: (() -> Unit)? = null
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = MaterialTheme.shapes.largeIncreased,
         colors = CardDefaults.cardColors(
             containerColor = if (isGranted)
                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f)
@@ -596,7 +635,7 @@ fun PermissionCard(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(CircleShape)
+                        .clip(PixelExpressiveShapes.securityCrestShape())
                         .background(
                             if (isGranted)
                                 MaterialTheme.colorScheme.primaryContainer
@@ -606,7 +645,7 @@ fun PermissionCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = icon,
+                        painter = painterResource(iconRes),
                         contentDescription = null,
                         tint = if (isGranted)
                             MaterialTheme.colorScheme.onPrimaryContainer
@@ -664,7 +703,7 @@ fun PermissionCard(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.CheckCircle,
+                                painter = PixelGuardIcons.Filled.CheckCircle,
                                 contentDescription = stringResource(R.string.common_active),
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(16.dp)
@@ -717,7 +756,7 @@ fun PermissionCard(
                     if (isSkipped) {
                         OutlinedButton(
                             onClick = onGrant,
-                            shape = RoundedCornerShape(10.dp),
+                            shapes = ButtonDefaults.shapes(),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                         ) {
                             Text(
@@ -729,7 +768,7 @@ fun PermissionCard(
                     } else {
                         Button(
                             onClick = onGrant,
-                            shape = RoundedCornerShape(10.dp),
+                            shapes = ButtonDefaults.shapes(),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
                         ) {
                             Text(

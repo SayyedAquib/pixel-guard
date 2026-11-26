@@ -12,7 +12,12 @@ import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -37,6 +42,7 @@ import com.pixelguard.applock.ui.navigation.Destinations
 import com.pixelguard.applock.ui.onboarding.OnboardingScreen
 import com.pixelguard.applock.ui.settings.SettingsScreen
 import com.pixelguard.applock.ui.theme.PixelAppLockTheme
+import com.pixelguard.applock.ui.theme.PixelExpressiveShapes
 import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
@@ -61,7 +67,22 @@ class MainActivity : FragmentActivity() {
         window.decorView.filterTouchesWhenObscured = true
 
         setContent {
-            PixelAppLockTheme {
+            val prefs by viewModel.preferences.collectAsState()
+            val context = LocalContext.current
+            val systemAnimationsEnabled = remember(context) {
+                try {
+                    android.provider.Settings.Global.getFloat(
+                        context.contentResolver,
+                        android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                        1.0f
+                    ) != 0f
+                } catch (_: Exception) {
+                    true
+                }
+            }
+            PixelAppLockTheme(
+                animationsEnabled = prefs.isAnimationsEnabled && systemAnimationsEnabled
+            ) {
                 AppLockRoot(
                     viewModel = viewModel,
                     onPromptBiometric = { onSuccess, onFailure ->
@@ -125,6 +146,7 @@ class MainActivity : FragmentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AppLockRoot(
     viewModel: MainViewModel,
@@ -211,7 +233,17 @@ fun AppLockRoot(
             }
         }
 
-        if (gateState is AppGateState.Locked) {
+        if (gateState is AppGateState.Loading) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                ContainedLoadingIndicator(
+                    polygons = PixelExpressiveShapes.LoadingPolygons,
+                    modifier = Modifier.size(56.dp)
+                )
+            }
+        } else if (gateState is AppGateState.Locked) {
             val scope = rememberCoroutineScope()
             var verificationState by remember { mutableStateOf(com.pixelguard.applock.service.overlay.LockVerificationState.Idle) }
             LockOverlayScreen(

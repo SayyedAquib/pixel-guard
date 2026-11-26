@@ -39,23 +39,33 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Backspace
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Warning
+import com.pixelguard.applock.ui.theme.PixelExpressiveShapes
+import com.pixelguard.applock.ui.theme.PixelGuardIcons
+import com.pixelguard.applock.ui.theme.PixelGuardShapes
+import com.pixelguard.applock.ui.theme.Typography
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalRippleThemeConfiguration
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.RippleDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -93,6 +103,7 @@ enum class LockVerificationState {
     Failed
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LockOverlayScreen(
     targetPackage: String,
@@ -222,7 +233,15 @@ fun LockOverlayScreen(
         )
     }
 
-    MaterialTheme(colorScheme = overlayColorScheme) {
+    CompositionLocalProvider(
+        LocalRippleThemeConfiguration provides RippleDefaults.InsetFocusRingThemeConfiguration
+    ) {
+        MaterialExpressiveTheme(
+            colorScheme = overlayColorScheme,
+            motionScheme = if (isAnimationsEnabled) MotionScheme.expressive() else MotionScheme.standard(),
+            shapes = PixelGuardShapes,
+            typography = Typography
+        ) {
         val backgroundBrush = remember(brandColor) {
             Brush.verticalGradient(
                 0.0f to brandColor.copy(alpha = 0.18f),
@@ -279,7 +298,7 @@ fun LockOverlayScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                imageVector = Icons.Default.Warning,
+                                painter = PixelGuardIcons.Filled.Warning,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.size(28.dp)
@@ -380,21 +399,24 @@ fun LockOverlayScreen(
                             label = "unlock_burst_scale"
                         )
 
-                        // Center Lock / App Icon
+                        // Center Lock / App Icon with Expressive MaterialShapes morph
                         Box(
                             modifier = Modifier
-                                .size(72.dp)
+                                .size(76.dp)
                                 .graphicsLayer {
                                     scaleX = unlockBurstScale
                                     scaleY = unlockBurstScale
                                 }
-                                .clip(CircleShape)
+                                .clip(
+                                    if (isUnlocked) PixelExpressiveShapes.shieldSoftBurstShape()
+                                    else PixelExpressiveShapes.securityCrestShape()
+                                )
                                 .background((if (isUnlocked) Color(0xFF34A853) else brandColor).copy(alpha = if (isUnlocked) 0.35f else 0.22f)),
                             contentAlignment = Alignment.Center
                         ) {
                             if (isUnlocked) {
                                 Icon(
-                                    imageVector = Icons.Default.Check,
+                                    painter = PixelGuardIcons.Outlined.Check,
                                     contentDescription = "Unlocked",
                                     tint = Color(0xFF34A853),
                                     modifier = Modifier.size(38.dp)
@@ -417,7 +439,7 @@ fun LockOverlayScreen(
                                     )
                                 } else {
                                     Icon(
-                                        imageVector = Icons.Default.Lock,
+                                        painter = PixelGuardIcons.Filled.Lock,
                                         contentDescription = null,
                                         tint = brandColor,
                                         modifier = Modifier.size(34.dp)
@@ -425,7 +447,7 @@ fun LockOverlayScreen(
                                 }
                             } else {
                                 Icon(
-                                    imageVector = Icons.Default.Lock,
+                                    painter = PixelGuardIcons.Filled.Lock,
                                     contentDescription = null,
                                     tint = brandColor,
                                     modifier = Modifier.size(34.dp)
@@ -438,19 +460,29 @@ fun LockOverlayScreen(
 
                     Text(
                         text = targetAppName,
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.headlineMediumEmphasized,
                         color = MaterialTheme.colorScheme.onSurface
                     )
 
                     Spacer(modifier = Modifier.height(4.dp))
 
-                    Text(
-                        text = stringResource(R.string.lock_shield_badge),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = brandColor,
-                        fontWeight = FontWeight.Medium
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (isVerifying) {
+                            LoadingIndicator(
+                                polygons = PixelExpressiveShapes.LoadingPolygons,
+                                color = brandColor,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.lock_shield_badge),
+                            style = MaterialTheme.typography.bodySmallEmphasized,
+                            color = brandColor
+                        )
+                    }
 
                     Spacer(modifier = Modifier.height(28.dp))
 
@@ -464,7 +496,7 @@ fun LockOverlayScreen(
                                 horizontalArrangement = Arrangement.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Warning,
+                                    painter = PixelGuardIcons.Filled.Warning,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.size(18.dp)
@@ -480,14 +512,16 @@ fun LockOverlayScreen(
                             Spacer(modifier = Modifier.height(8.dp))
                             val maxPenalty = remember(currentLockout) { if (currentLockout > 30) 60f else 30f }
                             val progress = (currentLockout.toFloat() / maxPenalty).coerceIn(0f, 1f)
-                            LinearProgressIndicator(
+                            LinearWavyProgressIndicator(
                                 progress = { progress },
-                                modifier = Modifier
-                                    .width(180.dp)
-                                    .height(3.dp)
-                                    .clip(CircleShape),
+                                modifier = Modifier.width(190.dp),
                                 color = MaterialTheme.colorScheme.error,
-                                trackColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
+                                trackColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
+                                amplitude = if (isAnimationsEnabled) {
+                                    WavyProgressIndicatorDefaults.indicatorAmplitude
+                                } else {
+                                    { 0f }
+                                }
                             )
                         }
                     } else {
@@ -502,7 +536,7 @@ fun LockOverlayScreen(
                                 horizontalArrangement = Arrangement.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Warning,
+                                    painter = PixelGuardIcons.Filled.Warning,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.size(16.dp)
@@ -626,7 +660,7 @@ fun LockOverlayScreen(
                                             label = "bio_scale"
                                         )
 
-                                        IconButton(
+                                        FilledTonalIconButton(
                                             onClick = {
                                                 if (isBiometricEnabled && !isKeypadDisabled) {
                                                     hapticManager.tapClick(isHapticsEnabled)
@@ -635,23 +669,28 @@ fun LockOverlayScreen(
                                             },
                                             enabled = isBiometricEnabled && !isKeypadDisabled,
                                             interactionSource = bioInteraction,
+                                            shapes = IconButtonDefaults.shapes(
+                                                shape = CircleShape,
+                                                pressedShape = MaterialTheme.shapes.large
+                                            ),
+                                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                                containerColor = if (isBiometricEnabled) {
+                                                    MaterialTheme.colorScheme.surfaceVariant.copy(
+                                                        alpha = if (isKeypadDisabled) 0.18f else if (isBioPressed) 0.65f else 0.42f
+                                                    )
+                                                } else Color.Transparent,
+                                                disabledContainerColor = Color.Transparent
+                                            ),
                                             modifier = Modifier
                                                 .size(72.dp)
                                                 .graphicsLayer {
                                                     scaleX = bioScale
                                                     scaleY = bioScale
                                                 }
-                                                .clip(CircleShape)
-                                                .background(
-                                                    if (isBiometricEnabled) MaterialTheme.colorScheme.surfaceVariant.copy(
-                                                        alpha = if (isKeypadDisabled) 0.18f else if (isBioPressed) 0.65f else 0.42f
-                                                    )
-                                                    else Color.Transparent
-                                                )
                                         ) {
                                             if (isBiometricEnabled) {
                                                 Icon(
-                                                    imageVector = Icons.Default.Fingerprint,
+                                                    painter = PixelGuardIcons.Outlined.Fingerprint,
                                                     contentDescription = "Pixel Biometrics",
                                                     tint = brandColor,
                                                     modifier = Modifier.size(36.dp)
@@ -669,11 +708,11 @@ fun LockOverlayScreen(
                                         )
 
                                         val deleteDesc = stringResource(R.string.common_delete)
-                                        IconButton(
+                                        FilledTonalIconButton(
                                             onClick = {
                                                 if (isKeypadDisabled) {
                                                     hapticManager.authFailed(isHapticsEnabled)
-                                                    return@IconButton
+                                                    return@FilledTonalIconButton
                                                 }
                                                 hapticManager.tapClick(isHapticsEnabled)
                                                 if (pinInput.isNotEmpty()) {
@@ -682,6 +721,16 @@ fun LockOverlayScreen(
                                             },
                                             enabled = !isKeypadDisabled,
                                             interactionSource = delInteraction,
+                                            shapes = IconButtonDefaults.shapes(
+                                                shape = CircleShape,
+                                                pressedShape = MaterialTheme.shapes.large
+                                            ),
+                                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(
+                                                    alpha = if (isKeypadDisabled) 0.18f else if (isDelPressed) 0.65f else 0.45f
+                                                ),
+                                                disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.18f)
+                                            ),
                                             modifier = Modifier
                                                 .semantics { contentDescription = deleteDesc }
                                                 .size(72.dp)
@@ -689,15 +738,9 @@ fun LockOverlayScreen(
                                                     scaleX = delScale
                                                     scaleY = delScale
                                                 }
-                                                .clip(CircleShape)
-                                                .background(
-                                                    MaterialTheme.colorScheme.surfaceVariant.copy(
-                                                        alpha = if (isKeypadDisabled) 0.18f else if (isDelPressed) 0.65f else 0.45f
-                                                    )
-                                                )
                                         ) {
                                             Icon(
-                                                imageVector = Icons.AutoMirrored.Filled.Backspace,
+                                                painter = PixelGuardIcons.Outlined.Backspace,
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isKeypadDisabled) 0.35f else 1f),
                                                 modifier = Modifier.size(24.dp)
@@ -713,71 +756,71 @@ fun LockOverlayScreen(
                                             label = "digit_scale_$item"
                                         )
 
-                                        Box(
+                                        FilledTonalButton(
+                                            onClick = {
+                                                hapticManager.keypadTick(isHapticsEnabled)
+                                                if (pinInput.length < 6 && !isVerifying) {
+                                                    val updated = pinInput + item
+                                                    pinInput = updated
+                                                    if (updated.length == 6) {
+                                                        localState = LockVerificationState.Verifying
+                                                        onPinSubmitted(updated)
+                                                        if (verificationState == LockVerificationState.Idle) {
+                                                            // Legacy/fallback behavior when verificationState is not externally bound (e.g. unit tests)
+                                                            scope.launch {
+                                                                kotlinx.coroutines.delay(600L)
+                                                                if (isVerifying && verificationState == LockVerificationState.Idle) {
+                                                                    val lockout = lockoutSecondsProvider()
+                                                                    currentLockout = lockout
+                                                                    attemptsUntilLockout = attemptsUntilLockoutProvider()
+                                                                    if (isAnimationsEnabled) {
+                                                                        launch { dotErrorAnim.animateTo(1f, tween(60)) }
+                                                                        shakeOffset.animateTo(22f, tween(45))
+                                                                        shakeOffset.animateTo(-22f, tween(45))
+                                                                        shakeOffset.animateTo(14f, tween(45))
+                                                                        shakeOffset.animateTo(-14f, tween(45))
+                                                                        shakeOffset.animateTo(0f, tween(45))
+                                                                        dotFadeAnim.animateTo(0f, tween(120))
+                                                                    }
+                                                                    pinInput = ""
+                                                                    if (isScramblePinEnabled) {
+                                                                        scrambleKey++
+                                                                    }
+                                                                    dotErrorAnim.snapTo(0f)
+                                                                    dotFadeAnim.snapTo(1f)
+                                                                    localState = null
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            enabled = !isKeypadDisabled,
+                                            interactionSource = digitInteraction,
+                                            shapes = ButtonDefaults.shapes(
+                                                shape = CircleShape,
+                                                pressedShape = MaterialTheme.shapes.large
+                                            ),
+                                            colors = ButtonDefaults.filledTonalButtonColors(
+                                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(
+                                                    alpha = if (isKeypadDisabled) 0.18f else if (isDigitPressed) 0.68f else 0.42f
+                                                ),
+                                                disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.18f),
+                                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                                disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
+                                            ),
+                                            contentPadding = PaddingValues(0.dp),
                                             modifier = Modifier
                                                 .size(72.dp)
                                                 .graphicsLayer {
                                                     scaleX = digitScale
                                                     scaleY = digitScale
                                                 }
-                                                .clip(CircleShape)
-                                                .background(
-                                                    MaterialTheme.colorScheme.surfaceVariant.copy(
-                                                        alpha = if (isKeypadDisabled) 0.18f else if (isDigitPressed) 0.68f else 0.42f
-                                                    )
-                                                )
-                                                .clickable(
-                                                    interactionSource = digitInteraction,
-                                                    indication = null,
-                                                    enabled = !isKeypadDisabled
-                                                ) {
-                                                    hapticManager.keypadTick(isHapticsEnabled)
-                                                    if (pinInput.length < 6 && !isVerifying) {
-                                                        val updated = pinInput + item
-                                                        pinInput = updated
-                                                        if (updated.length == 6) {
-                                                            localState = LockVerificationState.Verifying
-                                                            onPinSubmitted(updated)
-                                                            if (verificationState == LockVerificationState.Idle) {
-                                                                // Legacy/fallback behavior when verificationState is not externally bound (e.g. unit tests)
-                                                                scope.launch {
-                                                                    kotlinx.coroutines.delay(600L)
-                                                                    if (isVerifying && verificationState == LockVerificationState.Idle) {
-                                                                        val lockout = lockoutSecondsProvider()
-                                                                        currentLockout = lockout
-                                                                        attemptsUntilLockout = attemptsUntilLockoutProvider()
-                                                                        if (isAnimationsEnabled) {
-                                                                            launch { dotErrorAnim.animateTo(1f, tween(60)) }
-                                                                            shakeOffset.animateTo(22f, tween(45))
-                                                                            shakeOffset.animateTo(-22f, tween(45))
-                                                                            shakeOffset.animateTo(14f, tween(45))
-                                                                            shakeOffset.animateTo(-14f, tween(45))
-                                                                            shakeOffset.animateTo(0f, tween(45))
-                                                                            dotFadeAnim.animateTo(0f, tween(120))
-                                                                        }
-                                                                        pinInput = ""
-                                                                        if (isScramblePinEnabled) {
-                                                                            scrambleKey++
-                                                                        }
-                                                                        dotErrorAnim.snapTo(0f)
-                                                                        dotFadeAnim.snapTo(1f)
-                                                                        localState = null
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                },
-                                            contentAlignment = Alignment.Center
                                         ) {
                                             Text(
                                                 text = item,
-                                                style = MaterialTheme.typography.titleLarge,
-                                                fontSize = 30.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                color = MaterialTheme.colorScheme.onSurface.copy(
-                                                    alpha = if (isKeypadDisabled) 0.35f else 1f
-                                                )
+                                                style = MaterialTheme.typography.headlineMediumEmphasized,
+                                                fontSize = 30.sp
                                             )
                                         }
                                     }
@@ -790,12 +833,14 @@ fun LockOverlayScreen(
                 // Footer (Back to Home button)
                 TextButton(
                     onClick = onExitToHome,
+                    shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.padding(bottom = 8.dp)
                 ) {
                     Text(text = stringResource(R.string.lock_exit_home), color = MaterialTheme.colorScheme.outline)
                 }
             }
         }
+    }
     }
 }
 }
