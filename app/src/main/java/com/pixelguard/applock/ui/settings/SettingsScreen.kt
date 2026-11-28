@@ -39,7 +39,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.input.ImeAction
@@ -100,7 +102,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -133,7 +134,7 @@ fun SettingsScreen(
     var showScheduleSheet by remember { mutableStateOf(false) }
     var showQuickTilePauseSheet by remember { mutableStateOf(false) }
     var showDiagnosticExportDialog by remember { mutableStateOf(false) }
-    var diagnosticRecoveryInput by remember { mutableStateOf("") }
+    val diagnosticRecoveryState = rememberTextFieldState()
     var diagnosticExportError by remember { mutableStateOf<String?>(null) }
     var isExportingDiagnostic by remember { mutableStateOf(false) }
 
@@ -161,13 +162,6 @@ fun SettingsScreen(
                     Text(
                         text = "Settings",
                         style = MaterialTheme.typography.headlineMediumEmphasized
-                    )
-                },
-                subtitle = {
-                    Text(
-                        text = if (hasSecurityVulnerability) "Review recommended shields" else "$activeShields of 7 shields active",
-                        style = MaterialTheme.typography.labelMediumEmphasized,
-                        color = if (hasSecurityVulnerability) MaterialTheme.semanticColors.amber else MaterialTheme.colorScheme.primary
                     )
                 },
                 navigationIcon = {
@@ -320,8 +314,7 @@ fun SettingsScreen(
             SettingsCard {
                 SettingsCategoryHeader(
                     title = stringResource(R.string.settings_section_auth),
-                    iconRes = PixelGuardIcons.Drawables.Fingerprint,
-                    badgeText = "Secured"
+                    iconRes = PixelGuardIcons.Drawables.Fingerprint
                 )
 
                 SettingsSwitchRow(
@@ -362,8 +355,7 @@ fun SettingsScreen(
             SettingsCard {
                 SettingsCategoryHeader(
                     title = stringResource(R.string.settings_section_privacy),
-                    iconRes = PixelGuardIcons.Drawables.ShieldFilled,
-                    badgeText = "Extra Security"
+                    iconRes = PixelGuardIcons.Drawables.ShieldFilled
                 )
 
                 SettingsSwitchRow(
@@ -477,8 +469,7 @@ fun SettingsScreen(
             SettingsCard {
                 SettingsCategoryHeader(
                     title = stringResource(R.string.settings_section_display),
-                    iconRes = PixelGuardIcons.Drawables.PaletteFilled,
-                    badgeText = "Personalize"
+                    iconRes = PixelGuardIcons.Drawables.PaletteFilled
                 )
 
                 SettingsSwitchRow(
@@ -520,8 +511,7 @@ fun SettingsScreen(
             SettingsCard {
                 SettingsCategoryHeader(
                     title = stringResource(R.string.settings_section_automation),
-                    iconRes = PixelGuardIcons.Drawables.TimerFilled,
-                    badgeText = "Automations"
+                    iconRes = PixelGuardIcons.Drawables.TimerFilled
                 )
 
                 val graceLabel = when (prefs.gracePeriodSeconds) {
@@ -565,9 +555,8 @@ fun SettingsScreen(
                     ) {
                         Text(
                             text = "Active hours: ${formatHour(prefs.scheduleStartHour)} – ${formatHour(prefs.scheduleEndHour)} (Tap to change)",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold
+                            style = MaterialTheme.typography.labelMediumEmphasized,
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
 
@@ -581,8 +570,7 @@ fun SettingsScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = stringResource(R.string.settings_night_pin_only_title),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
+                                style = MaterialTheme.typography.bodyMediumEmphasized
                             )
                             Text(
                                 text = stringResource(R.string.settings_night_pin_only_desc),
@@ -638,9 +626,8 @@ fun SettingsScreen(
                     ) {
                         Text(
                             text = "Pause Duration: $durationLabel (Tap to change)",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold
+                            style = MaterialTheme.typography.labelMediumEmphasized,
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
@@ -671,9 +658,8 @@ fun SettingsScreen(
                     ) {
                         Text(
                             text = stringResource(R.string.settings_reset_grace_title),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                            fontWeight = FontWeight.SemiBold
+                            style = MaterialTheme.typography.labelMediumEmphasized,
+                            color = MaterialTheme.colorScheme.error
                         )
                     }
                 }
@@ -787,10 +773,18 @@ fun SettingsScreen(
     }
 
     if (showDiagnosticExportDialog) {
+        val diagnosticRecoveryInput = diagnosticRecoveryState.text.toString()
+        val lastDiagKey = remember { mutableStateOf("") }
+        androidx.compose.runtime.LaunchedEffect(diagnosticRecoveryInput) {
+            if (lastDiagKey.value != diagnosticRecoveryInput) {
+                lastDiagKey.value = diagnosticRecoveryInput
+                diagnosticExportError = null
+            }
+        }
         AlertDialog(
             onDismissRequest = {
                 showDiagnosticExportDialog = false
-                diagnosticRecoveryInput = ""
+                diagnosticRecoveryState.clearText()
                 diagnosticExportError = null
             },
             title = {
@@ -808,15 +802,11 @@ fun SettingsScreen(
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     OutlinedTextField(
-                        value = diagnosticRecoveryInput,
-                        onValueChange = {
-                            diagnosticRecoveryInput = it
-                            diagnosticExportError = null
-                        },
+                        state = diagnosticRecoveryState,
                         label = { Text("16-Character Recovery Key") },
                         placeholder = { Text("XXXX-XXXX-XXXX-XXXX") },
                         shape = MaterialTheme.shapes.medium,
-                        singleLine = true,
+                        lineLimits = TextFieldLineLimits.SingleLine,
                         isError = diagnosticExportError != null,
                         supportingText = {
                             if (diagnosticExportError != null) {
@@ -842,7 +832,7 @@ fun SettingsScreen(
                         viewModel.exportDiagnostics(diagnosticRecoveryInput) { exportFile ->
                             isExportingDiagnostic = false
                             showDiagnosticExportDialog = false
-                            diagnosticRecoveryInput = ""
+                            diagnosticRecoveryState.clearText()
                             try {
                                 val uri = androidx.core.content.FileProvider.getUriForFile(
                                     context,
@@ -868,7 +858,7 @@ fun SettingsScreen(
                 TextButton(
                     onClick = {
                         showDiagnosticExportDialog = false
-                        diagnosticRecoveryInput = ""
+                        diagnosticRecoveryState.clearText()
                         diagnosticExportError = null
                     },
                     shapes = ButtonDefaults.shapes()
@@ -991,7 +981,7 @@ fun ChangePinSheetContent(
         }
 
         error?.let {
-            Text(text = it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+            Text(text = it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
 
         Row(
@@ -1678,8 +1668,7 @@ fun SettingsCategoryHeader(
             ) {
                 Text(
                     text = badgeText,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelSmallEmphasized,
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
                     softWrap = false

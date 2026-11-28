@@ -1,7 +1,7 @@
 # Design System
 
 ## Design Philosophy
-Pixel Guard is designed around **Google Material 3 Expressive (`material3:1.5.0`)** and Material You with a deep security and privacy aesthetic. The interface feels native to Google Pixel devices: expressive shape-morphing, dynamic wallpaper extraction, wavy/contained progress indicators, Material Symbols Rounded iconography (`PixelGuardIcons`), `MotionScheme` spring physics, and rich haptic micro-interactions.
+Pixel Guard is designed around **Google Material 3 Expressive (`material3:1.5.0`)** and Material You with a disciplined, minimalist hierarchy ("less is more"): expressive shape-morphing, dynamic wallpaper extraction, wavy/contained progress indicators, Material Symbols Rounded iconography (`PixelGuardIcons`), `MotionScheme` spring physics, and rich haptic micro-interactions without gratuitous eyebrow labels, duplicate helper copy, or decorative badge chrome.
 
 ## Visual Direction
 - **Dual-Theme Support**: Native Material You implementation supporting both dynamic and static palettes across Light and Dark system modes.
@@ -103,13 +103,13 @@ Defined in [`Shape.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com
 - **Keypad Button (`FilledTonalButton` / `FilledTonalIconButton`)**: `72.dp x 72.dp` discs morphing `CircleShape` -> `MaterialTheme.shapes.large` on press with 30sp tabular digits and haptic tick callbacks.
 
 ### Forms
-- **Search Bar (`OutlinedTextField`)**: `singleLine = true`, `MaterialTheme.shapes.extraLarge`, leading search icon and trailing clear `IconButton`.
+- **Search Bar (`SearchBarDefaults.InputField`)**: M3 `1.5.0` `SearchBarDefaults.InputField(textFieldState, searchBarState, ...)` using synchronous `InputTransformation` sync to `MainViewModel.searchQuery`, `surfaceContainerHigh`/`surfaceContainerHighest` pill styling, leading search icon, and trailing clear `IconButton`.
 - **Numeric Keypad**: 4 rows (`1-3`, `4-6`, `7-9`, `bio/0/del`) with instant 6-digit verification.
 - **Passcode Setup Inputs**: Dual M3 `1.5.0` `OutlinedSecureTextField` inputs (`Enter 6-Digit Passcode` & `Confirm 6-Digit Passcode`) backed by `rememberTextFieldState()`, `InputTransformation` 6-digit numeric validation, `TextObfuscationMode.Hidden`, `MaterialTheme.shapes.medium`, chained `ImeAction.Next` ➔ `ImeAction.Done` keyboard navigation, wrapped in a scrollable `Modifier.imePadding()` container with automatic animated scroll-into-view behavior to prevent soft keyboard occlusion.
 
 ### Cards
 - **`AppListItem`**: Card with `containerColor = surfaceVariant.copy(alpha = 0.35f)`, subtle `1dp outlineVariant` stroke on locked state, 44dp icon container, title, category, unified drill-down security capsule (`[ 🔑 PIN • $graceBadge › ]`), and trailing upright shackle spring bounce toggle (`-3dp` displacement, `0.92f` scale pulse).
-- **`SecurityHealthGaugeCard`**: Streamlined **82dp horizontal security capsule** featuring a 54dp arc gauge (0–100%), tabular percentage display, status readout, inline `[Lock Critical]`, and `[Unlock All]` pill backed by a confirmation safeguard dialog (`Unlock All Apps?`).
+- **`SecurityHealthGaugeCard`**: Streamlined horizontal security capsule featuring a `CircularWavyProgressIndicator` score gauge (0–100%), tabular percentage display, concise status readout (showing warning details only when critical apps are unprotected), inline `[Lock Critical]`/`[Protect Sensitive]`, and `[Unlock All]` pill backed by a confirmation safeguard dialog (`Unlock All Apps?`).
 - **`PermissionCard`**: 18dp Material 3 card structured into a two-tier layout:
   - *Header Row*: 40dp circular tonal icon disc (`primaryContainer` with `onPrimaryContainer` tint for crisp contrast), title with guaranteed single-line stability (hides redundant `[Required]` badge once granted), and top-right `(v) Active` badge in soft pastel pill (`primary.copy(alpha = 0.12f)` container + `primary` text).
   - *Body*: 52dp-indented description aligned cleanly beneath the title column (clamped to `maxLines = 1` when granted to save ~64dp of viewport height).
@@ -121,17 +121,19 @@ Defined in [`Shape.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com
 - **`SecurityPrivacyFaqCard`**: Collapsible accordion-style FAQ card in Settings with "Common Questions" header (Help icon, "FAQ" badge). Contains 4 expandable items addressing why Pixel Guard needs app detection, how screen privacy is preserved, why the setup permission is required, and zero internet usage guarantee. Uses spring-animated `AnimatedVisibility` expand/shrink and `graphicsLayer` chevron rotation. Accordion behavior: one item expanded at a time, all start collapsed.
 
 ### Navigation & Chrome
-- TopAppBar includes back arrow button, brand title, live status count (`$lockedCount apps locked`), and shield action icon.
-- Consolidated **Search & Sort Strip**: Single horizontal row combining an edge-to-edge search bar with a compact sort assist chip (`Sort: A–Z`). Supports **Dual Search Matching** across both user-facing `appName` and technical `packageName` (e.g. searching `"vending"` surfaces Google Play Store).
+- TopAppBar uses clean hierarchy without redundant subtitles: `MainScreen` shows title, protection count (`$lockedCount apps protected` / `No apps locked`), intruder shield badge, and settings icon; `SettingsScreen` uses a clean `MediumFlexibleTopAppBar` letting the Hero posture card carry shield summary details; `IntruderLogsScreen` displays a subtitle only when intruder attempts are logged (`"${intruders.size} attempt(s) logged"`).
+- **`SettingsCard` Headers**: Category cards (`Authentication & Biometrics`, `Privacy & Safety`, `Tactile & Display`, `Automation & Schedules`) use icon + title cleanly without decorative right-side eyebrow pills (retaining functional badges such as `FAQ` on Help & Privacy and numerical intruder counts on `View Intruder Photos`).
+- Consolidated **Search & Sort Strip**: Single horizontal row combining an edge-to-edge search bar with a compact sort assist chip (`Sort: A–Z`) and popup menu free of redundant group eyebrow headers. Supports **Dual Search Matching** across both user-facing `appName` and technical `packageName` (e.g. searching `"vending"` surfaces Google Play Store).
 - **Filter Chips Bar (`filter_chips_row`)**: Horizontally scrolling `LazyRow` featuring pinned `Locked Only ($count)` and `Customized ($count)` FilterChips, 5 built-in categories (`Banking & Finance`, `Social & Messaging`, `Sensitive & Recommended`, `System Settings`, `Other Apps`), dynamic user tag chips (`#$tag ($count)`), and `+ Tag` AssistChip.
 - **Contextual Tag Action Strip**: Rendered when filtering by a custom tag, showing live counter (`X of Y protected in #$tag`), 1-tap `[Lock All]`, 1-tap `[Unlock All]`, and a delete tag icon button with confirmation dialog.
 
 ### Modals & Bottom Sheets
 - **`AppSecurityProfileSheetContent`**: Modal bottom sheet featuring:
   - Header with app icon, title, package name, and live Lock/Unlock toggle.
-  - When to Lock This App connected `FilledTonalToggleButton` selector (`Default`, `0s`, `30s`, `Screen Off`, `1m`, `5m`, `15m`).
-  - **Category & Tags Section**: M3 1.5.0 `DropdownMenuPopup` + `DropdownMenuGroup` + `SelectableDropdownMenuItem` category selector allowing reclassification across 5 categories (plus "Reset to Default"), plus interactive custom tag chips and a `+ Add Tag` AssistChip opening `AddTagToAppDialog`.
+  - When to Lock This App connected `FilledTonalToggleButton` selector (`Default`, `0s`, `30s`, `Screen Off`, `1m`, `5m`, `15m`) backed by a single live selection summary below the control.
+  - **Category & Tags Section**: M3 1.5.0 `DropdownMenuPopup` + `DropdownMenuGroup` + `SelectableDropdownMenuItem` category selector triggered by a `Change` `AssistChip` with native `PixelGuardIcons.Outlined.ArrowDropDown` trailing icon allowing reclassification across 5 categories (plus "Reset to Default"), plus interactive custom tag chips and a `+ Add Tag` AssistChip opening `AddTagToAppDialog`.
   - Advanced Protection toggleable `SegmentedListItem` rows: "Always Ask for Passcode" and "Hide Notification Previews".
+- **`IntruderLogsScreen` Photo Preview Dialog**: Renders decrypted intruder evidence (`1x`–`3.5x` pinch/toolbar zoom), clean `HorizontalFloatingToolbar`, and timestamp without redundant metadata badge chrome.
 - **`ScheduleSheetContent`**: M3 1.5.0 `TimePickerDialog` + `TimePicker` and `HourPresetButtonGroup` (`10 PM - 6 AM`, `11 PM - 7 AM`, `12 AM - 8 AM`).
 - Modal bottom sheets use `rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))` with `BottomSheetDefaults.DragHandle()`.
 

@@ -82,7 +82,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.launch
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -491,17 +490,6 @@ fun OnboardingScreen(
                 }
             }
 
-            if (permissionStatus.isAllGranted && isPinConfigured == true && !permissionStatus.hasNotificationPermission) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = "Optional Notification Privacy can be turned on anytime in Settings.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
             Spacer(modifier = Modifier.height(20.dp))
         }
     }
@@ -557,9 +545,8 @@ fun OnboardingScreen(
                     ) {
                         Text(
                             text = recoveryCode,
-                            style = MaterialTheme.typography.titleMedium.copy(
+                            style = MaterialTheme.typography.titleMediumEmphasized.copy(
                                 fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.5.sp
                             ),
                             color = MaterialTheme.colorScheme.primary,
@@ -671,8 +658,7 @@ fun PermissionCard(
                 ) {
                     Text(
                         text = title,
-                        fontWeight = FontWeight.SemiBold,
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleSmallEmphasized,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f, fill = false)
                     )
@@ -716,8 +702,7 @@ fun PermissionCard(
                             )
                             Text(
                                 text = stringResource(R.string.common_active),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelMediumEmphasized,
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }

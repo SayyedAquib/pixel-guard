@@ -13,6 +13,11 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.Role
@@ -76,6 +81,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.SheetValue
@@ -98,7 +104,9 @@ import com.pixelguard.applock.data.model.isCustomized
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -114,7 +122,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -401,10 +408,25 @@ fun MainScreen(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { viewModel.onSearchQueryChanged(it) },
+                    val searchBarState = rememberSearchBarState()
+                    val searchFieldState = rememberTextFieldState(initialText = query)
+                    LaunchedEffect(query) {
+                        if (query != searchFieldState.text.toString()) {
+                            searchFieldState.setTextAndPlaceCursorAtEnd(query)
+                        }
+                    }
+
+                    SearchBarDefaults.InputField(
+                        textFieldState = searchFieldState,
+                        searchBarState = searchBarState,
+                        onSearch = {},
                         modifier = Modifier.weight(1f),
+                        inputTransformation = {
+                            val updated = asCharSequence().toString()
+                            if (updated != query) {
+                                viewModel.onSearchQueryChanged(updated)
+                            }
+                        },
                         placeholder = {
                             Text(
                                 text = stringResource(R.string.main_search_hint),
@@ -418,18 +440,22 @@ fun MainScreen(
                             Icon(painter = PixelGuardIcons.Outlined.Search, contentDescription = null)
                         },
                         trailingIcon = {
-                            if (query.isNotEmpty()) {
+                            if (searchFieldState.text.isNotEmpty()) {
                                 IconButton(
-                                    onClick = { viewModel.onSearchQueryChanged("") },
+                                    onClick = {
+                                        searchFieldState.clearText()
+                                        viewModel.onSearchQueryChanged("")
+                                    },
                                     shapes = IconButtonDefaults.shapes()
                                 ) {
                                     Icon(painter = PixelGuardIcons.Outlined.Close, contentDescription = stringResource(R.string.common_clear))
                                 }
                             }
                         },
-                        shape = MaterialTheme.shapes.extraLarge,
-                        singleLine = true,
-                        maxLines = 1
+                        colors = SearchBarDefaults.inputFieldColors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                        )
                     )
 
                     Spacer(modifier = Modifier.width(8.dp))
@@ -481,13 +507,6 @@ fun MainScreen(
                             onDismissRequest = { sortMenuExpanded = false }
                         ) {
                             DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
-                                MenuDefaults.DropdownMenuGroupLabel {
-                                    Text(
-                                        text = "Sort order",
-                                        style = MaterialTheme.typography.labelSmallEmphasized,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
                                 sortOptions.forEachIndexed { idx, (order, labelRes) ->
                                     val selected = prefs.appSortOrder == order
                                     SelectableDropdownMenuItem(
@@ -538,7 +557,7 @@ fun MainScreen(
                             label = {
                                 Text(
                                     text = stringResource(R.string.main_filter_locked_only, lockedCount),
-                                    fontWeight = if (isOnlyLocked) FontWeight.Bold else FontWeight.Medium
+                                    style = if (isOnlyLocked) MaterialTheme.typography.labelLargeEmphasized else MaterialTheme.typography.labelLarge
                                 )
                             },
                             shapes = FilterChipDefaults.shapes(),
@@ -561,7 +580,7 @@ fun MainScreen(
                             label = {
                                 Text(
                                     text = stringResource(R.string.main_filter_customized, customizedCount),
-                                    fontWeight = if (isOnlyCustomized) FontWeight.Bold else FontWeight.Medium
+                                    style = if (isOnlyCustomized) MaterialTheme.typography.labelLargeEmphasized else MaterialTheme.typography.labelLarge
                                 )
                             },
                             shapes = FilterChipDefaults.shapes(),
@@ -866,7 +885,7 @@ fun MainScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = if (query.isNotBlank()) "Clear search" else "Reset filters",
-                                    fontWeight = FontWeight.SemiBold
+                                    style = MaterialTheme.typography.labelLargeEmphasized
                                 )
                             }
                         }
@@ -1159,8 +1178,7 @@ fun AppSecurityProfileSheetContent(
                         Column {
                             Text(
                                 text = "Category",
-                                fontWeight = FontWeight.SemiBold,
-                                style = MaterialTheme.typography.bodyMedium
+                                style = MaterialTheme.typography.titleSmallEmphasized
                             )
                             Text(
                                 text = target.category.displayName,
@@ -1174,7 +1192,14 @@ fun AppSecurityProfileSheetContent(
                         var categoryMenuExpanded by remember { mutableStateOf(false) }
                         AssistChip(
                             onClick = { categoryMenuExpanded = true },
-                            label = { Text("Change ▾", style = MaterialTheme.typography.labelMediumEmphasized) },
+                            label = { Text("Change", style = MaterialTheme.typography.labelMediumEmphasized) },
+                            trailingIcon = {
+                                Icon(
+                                    painter = PixelGuardIcons.Outlined.ArrowDropDown,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
                             shape = MaterialTheme.shapes.small
                         )
 
@@ -1451,11 +1476,6 @@ fun AppSecurityProfileSheetContent(
                     color = MaterialTheme.colorScheme.primary
                 )
             }
-            Text(
-                text = "Choose how quickly this app locks after you leave it",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
 
             Spacer(modifier = Modifier.height(10.dp))
 
@@ -1526,8 +1546,27 @@ fun AddTagToAppDialog(
     onAddExistingTag: (String) -> Unit,
     onCreateAndAddTag: (String) -> Unit
 ) {
-    var newTagInput by remember { mutableStateOf("") }
+    val newTagState = rememberTextFieldState()
+    val newTagInput = newTagState.text.toString()
     var inputError by remember { mutableStateOf<String?>(null) }
+    val tagInputFilter = remember {
+        InputTransformation {
+            for (i in 0 until length) {
+                val c = charAt(i)
+                if (!(c.isLetterOrDigit() || c == '_' || c == '-')) {
+                    revertAllChanges()
+                    return@InputTransformation
+                }
+            }
+        }
+    }
+    val lastTagText = remember { mutableStateOf("") }
+    LaunchedEffect(newTagInput) {
+        if (lastTagText.value != newTagInput) {
+            lastTagText.value = newTagInput
+            inputError = null
+        }
+    }
     val availableExisting = remember(existingUserTags, assignedTags) {
         existingUserTags.filterNot { existing ->
             assignedTags.any { it.equals(existing, ignoreCase = true) }
@@ -1569,15 +1608,12 @@ fun AddTagToAppDialog(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
-                    value = newTagInput,
-                    onValueChange = {
-                        newTagInput = it.filter { char -> char.isLetterOrDigit() || char == '_' || char == '-' }
-                        inputError = null
-                    },
+                    state = newTagState,
+                    inputTransformation = tagInputFilter,
                     placeholder = { Text("Tag name (e.g. Work)") },
                     leadingIcon = { Icon(painter = PixelGuardIcons.Outlined.Label, contentDescription = null) },
                     shape = MaterialTheme.shapes.medium,
-                    singleLine = true,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     isError = inputError != null,
                     supportingText = inputError?.let { { Text(it, color = MaterialTheme.colorScheme.error) } }
                 )
@@ -1618,8 +1654,27 @@ fun CreateTagDialog(
     onDismiss: () -> Unit,
     onCreateTag: (String) -> Unit
 ) {
-    var newTagName by remember { mutableStateOf("") }
+    val newTagNameState = rememberTextFieldState()
+    val newTagName = newTagNameState.text.toString()
     var tagError by remember { mutableStateOf<String?>(null) }
+    val tagInputFilter = remember {
+        InputTransformation {
+            for (i in 0 until length) {
+                val c = charAt(i)
+                if (!(c.isLetterOrDigit() || c == '_' || c == '-')) {
+                    revertAllChanges()
+                    return@InputTransformation
+                }
+            }
+        }
+    }
+    val lastTagNameText = remember { mutableStateOf("") }
+    LaunchedEffect(newTagName) {
+        if (lastTagNameText.value != newTagName) {
+            lastTagNameText.value = newTagName
+            tagError = null
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Create New Tag", style = MaterialTheme.typography.titleLargeEmphasized) },
@@ -1632,15 +1687,12 @@ fun CreateTagDialog(
                 )
                 Spacer(modifier = Modifier.height(14.dp))
                 OutlinedTextField(
-                    value = newTagName,
-                    onValueChange = {
-                        newTagName = it.filter { char -> char.isLetterOrDigit() || char == '_' || char == '-' }
-                        tagError = null
-                    },
+                    state = newTagNameState,
+                    inputTransformation = tagInputFilter,
                     placeholder = { Text("Tag name (e.g. Work)") },
                     leadingIcon = { Icon(painter = PixelGuardIcons.Outlined.Label, contentDescription = null) },
                     shape = MaterialTheme.shapes.medium,
-                    singleLine = true,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     isError = tagError != null,
                     supportingText = tagError?.let { { Text(it, color = MaterialTheme.colorScheme.error) } }
                 )
@@ -1797,26 +1849,8 @@ fun SecurityHealthGaugeCard(
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "$unprotectedSensitiveCount critical at risk",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.labelSmallEmphasized,
                             color = amberColor
-                        )
-                    }
-                } else if (lockedCount > 0) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            painter = PixelGuardIcons.Filled.CheckCircle,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Critical apps protected",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
@@ -2140,8 +2174,7 @@ fun AppListItem(
                             ) {
                                 Text(
                                     text = "#$tag",
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Medium,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
                                     color = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
                             }
@@ -2149,7 +2182,7 @@ fun AppListItem(
                         if (app.customTags.size > 2) {
                             Text(
                                 text = "+${app.customTags.size - 2}",
-                                fontSize = 9.sp,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
                                 color = MaterialTheme.colorScheme.outline
                             )
                         }
@@ -2203,8 +2236,7 @@ fun AppListItem(
                                     text = if (isPinOnly && isPerAppGraceEnabled && appGraceSeconds != null) "PIN • $graceBadge ›"
                                         else if (isPinOnly) "PIN ›"
                                         else "$graceBadge ›",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.labelSmallEmphasized,
                                     color = if (isPinOnly) MaterialTheme.colorScheme.tertiary
                                         else if (appGraceSeconds != null) MaterialTheme.colorScheme.primary
                                         else MaterialTheme.colorScheme.outline

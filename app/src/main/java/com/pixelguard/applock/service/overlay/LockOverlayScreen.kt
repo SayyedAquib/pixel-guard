@@ -36,9 +36,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import com.pixelguard.applock.ui.theme.DarkSemanticColors
+import com.pixelguard.applock.ui.theme.LocalSemanticColors
+import com.pixelguard.applock.ui.theme.PixelBackgroundDark
+import com.pixelguard.applock.ui.theme.PixelErrorDark
 import com.pixelguard.applock.ui.theme.PixelExpressiveShapes
 import com.pixelguard.applock.ui.theme.PixelGuardIcons
 import com.pixelguard.applock.ui.theme.PixelGuardShapes
+import com.pixelguard.applock.ui.theme.PixelOledBlack
+import com.pixelguard.applock.ui.theme.PixelOnPrimaryLight
+import com.pixelguard.applock.ui.theme.PixelOnSurfaceDark
+import com.pixelguard.applock.ui.theme.PixelOnSurfaceVariantDark
+import com.pixelguard.applock.ui.theme.PixelOutlineDark
+import com.pixelguard.applock.ui.theme.PixelOutlineVariantDark
+import com.pixelguard.applock.ui.theme.PixelPrimaryDark
+import com.pixelguard.applock.ui.theme.PixelSurfaceContainerHigh
+import com.pixelguard.applock.ui.theme.PixelSurfaceContainerLowest
 import com.pixelguard.applock.ui.theme.Typography
 import com.pixelguard.applock.ui.theme.semanticColors
 import androidx.compose.foundation.layout.PaddingValues
@@ -83,7 +96,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -206,7 +218,7 @@ fun LockOverlayScreen(
         remember { mutableStateOf(0.3f) }
     }
 
-    val defaultPrimary = Color(0xFFA8C7FA)
+    val defaultPrimary = PixelPrimaryDark
     val brandColor = remember(targetPackage, targetIconBitmap, targetIcon, defaultPrimary, isDynamicThemingEnabled) {
         if (isDynamicThemingEnabled) {
             resolveAppBrandColor(targetPackage, targetIconBitmap, targetIcon, defaultPrimary)
@@ -217,21 +229,22 @@ fun LockOverlayScreen(
 
     val overlayColorScheme = remember(brandColor) {
         val lum = (0.2126f * brandColor.red + 0.7152f * brandColor.green + 0.0722f * brandColor.blue)
-        val onPrimaryColor = if (lum > 0.45f) Color(0xFF000000) else Color(0xFFFFFFFF)
+        val onPrimaryColor = if (lum > 0.45f) PixelOledBlack else PixelOnPrimaryLight
         darkColorScheme(
             primary = brandColor,
             onPrimary = onPrimaryColor,
-            surface = Color(0xFF101418),
-            onSurface = Color(0xFFE2E2E6),
-            surfaceVariant = Color(0xFF282F37),
-            onSurfaceVariant = Color(0xFFC4C7C5),
-            outline = Color(0xFF8B919A),
-            outlineVariant = Color(0xFF3F4750),
-            error = Color(0xFFFFB4AB)
+            surface = PixelBackgroundDark,
+            onSurface = PixelOnSurfaceDark,
+            surfaceVariant = PixelSurfaceContainerHigh,
+            onSurfaceVariant = PixelOnSurfaceVariantDark,
+            outline = PixelOutlineDark,
+            outlineVariant = PixelOutlineVariantDark,
+            error = PixelErrorDark
         )
     }
 
     CompositionLocalProvider(
+        LocalSemanticColors provides DarkSemanticColors,
         LocalRippleThemeConfiguration provides RippleDefaults.InsetFocusRingThemeConfiguration
     ) {
         MaterialExpressiveTheme(
@@ -243,8 +256,8 @@ fun LockOverlayScreen(
         val backgroundBrush = remember(brandColor) {
             Brush.verticalGradient(
                 0.0f to brandColor.copy(alpha = 0.18f),
-                0.28f to Color(0xFF0D1217),
-                1.0f to Color(0xFF000000)
+                0.28f to PixelSurfaceContainerLowest,
+                1.0f to PixelOledBlack
             )
         }
 
@@ -510,9 +523,8 @@ fun LockOverlayScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = stringResource(R.string.lock_lockout_banner, currentLockout),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.error,
-                                    fontWeight = FontWeight.SemiBold
+                                    style = MaterialTheme.typography.bodyMediumEmphasized,
+                                    color = MaterialTheme.colorScheme.error
                                 )
                             }
                             Spacer(modifier = Modifier.height(8.dp))

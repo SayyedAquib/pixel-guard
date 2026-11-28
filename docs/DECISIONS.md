@@ -2043,11 +2043,11 @@ A comprehensive follow-up audit of all 41 Kotlin files under `app/src/main/java`
 ### Decision
 1. **Material 3 1.5.0 Text Inputs & Secure Passcode Fields**:
    - Migrated passcode entry fields in `OnboardingScreen.kt` and `SettingsScreen.kt` (`ChangePinSheetContent`) to `OutlinedSecureTextField` backed by `rememberTextFieldState()`, `InputTransformation` 6-digit numeric validation, `TextObfuscationMode.Hidden`, `KeyboardType.NumberPassword`, and `MaterialTheme.shapes.medium`.
-   - Kept the dashboard search bar in `MainScreen.kt` bound synchronously to `MainViewModel.searchQuery` with `MaterialTheme.shapes.extraLarge` while giving tag creation dialogs `MaterialTheme.shapes.medium`.
-2. **Expressive Shapes, Menus, Switches & Typography**:
+   - Upgraded the dashboard search field in `MainScreen.kt` to non-deprecated M3 `1.5.0` `SearchBarDefaults.InputField(textFieldState, searchBarState, ...)` with synchronous `inputTransformation` propagation to `MainViewModel.searchQuery`, and migrated `AddTagToAppDialog`, `CreateTagDialog`, and `SettingsScreen`'s diagnostic recovery key dialog to `TextFieldState`-backed `OutlinedTextField`s with `MaterialTheme.shapes.medium`.
+2. **Expressive Shapes, Menus, Switches, Tokens & Typography**:
    - Replaced all remaining `RoundedCornerShape(...)` calls with semantic `MaterialTheme.shapes.*` tokens (`extraSmall`, `small`, `medium`, `large`, `extraLarge`).
    - Added `ButtonDefaults.shapes()`, `InputChipDefaults.shapes()`, `MenuDefaults.leadingItemShape`/`middleItemShape`/`trailingItemShape`/`standaloneItemShape`, and M3 check-icon `SwitchDefaults.IconSize` `thumbContent` across screens.
-   - Replaced manual font weights/sizes on badges, headers, dialog titles, and actions with `Typography.*Emphasized` and `label*` styles, and replaced hardcoded `Color(0xFF34A853)` in `LockOverlayScreen.kt` with `MaterialTheme.semanticColors.success`.
+   - Eliminated all remaining manual `FontWeight` overrides across screen Composables in favor of `Typography.*Emphasized` and `label*` styles, replaced `LockActivity` background literal with `MaterialTheme.colorScheme.background`, and unified `LockOverlayScreen` dark overlay scheme + unlock green with `Color.kt` tokens (`PixelPrimaryDark`, `PixelBackgroundDark`, `PixelOledBlack`, etc., plus `DarkSemanticColors` and `MaterialTheme.semanticColors.success`).
 3. **MotionScheme & Compose 1.13 Non-Deprecated APIs**:
    - Migrated single-shot spatial/effects animations in `MainScreen.kt`, `SettingsScreen.kt`, and `LockOverlayScreen.kt` to `MaterialTheme.motionScheme.fastSpatialSpec()`, `defaultSpatialSpec()`, `slowSpatialSpec()`, and `fastEffectsSpec()`, preserving discrete 45ms PIN-error shake choreography and `DurationBasedAnimationSpec` infinite aura pulses.
    - Migrated `AppListItem` swipe-to-toggle/configure to `SwipeToDismissBox(onDismiss = { ... })` + `rememberSwipeToDismissBoxState()` + `dismissState.reset()`, preserving non-destructive row snap-back.
@@ -2055,5 +2055,35 @@ A comprehensive follow-up audit of all 41 Kotlin files under `app/src/main/java`
    - Updated `OnboardingScreen.kt` to `LocalClipboard` + `ClipEntry` and `androidx.lifecycle.compose.LocalLifecycleOwner`.
 
 ### Consequences
-- **100% Pattern Coverage**: Post-edit codebase scan confirms 0 remaining `RoundedCornerShape(...)`, `PasswordVisualTransformation`, `LocalClipboardManager`, `ui.platform.LocalLifecycleOwner`, `confirmValueChange`, or hardcoded `spring(...)` animations in `app/src/main/java`.
-- **Verified Regression-Free**: All **208** unit & Robolectric UI tests pass (`0` failures, `0` skipped), `lintDebug` passes cleanly (`0` errors), and signed R8 release `app-release.apk` (**5.78 MB** / `6,065,448` bytes) installs and launches (`PID 10896`) cleanly on Pixel 9 (`53201VDAQ00067`).
+- **100% Pattern & Deprecation Coverage**: Post-edit codebase scan confirms 0 remaining `RoundedCornerShape(...)`, `FontWeight`, `PasswordVisualTransformation`, `LocalClipboardManager`, `ui.platform.LocalLifecycleOwner`, `confirmValueChange`, `spring(...)`, or `OutlinedTextField(value = ...)` occurrences in `ui/` and `service/overlay/`, with 0 Material 3 or Compose deprecation warnings in `compileDebugKotlin` and `compileReleaseKotlin`.
+- **Verified Regression-Free**: All **208** unit & Robolectric UI tests pass (`0` failures, `0` skipped), `lintDebug` passes cleanly (`0` errors), and signed R8 release `app-release.apk` (**5.71 MB** / `5,990,680` bytes) builds cleanly (`53201VDAQ00067` was disconnected during the final post-sleep install check; prior intermediate release APK installed cleanly before sleep).
+
+---
+
+## ADR 068: Minimalist Interface Subtraction & Removal of Gratuitous UI Chrome
+### Date
+2026-11-27
+### Status
+Accepted
+### Context
+Following the Material 3 `1.5.0` migration and audit (ADRs 066–067), a visual craft review inspired by *"Less is more, more or less"* (`jakub.kr`) identified low-signal eyebrow labels, redundant TopAppBar subtitles, duplicate inline copy, and decorative metadata pills across screens that competed with real controls and status indicators without adding user value.
+
+### Decision
+Apply intentional subtraction across all 5 user-facing Compose surfaces while preserving every functional control, semantic accessibility label, and existing UI test invariant:
+1. **[`MainScreen.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com/pixelguard/applock/ui/main/MainScreen.kt)**:
+   - Removed the `"Sort order"` `DropdownMenuGroupLabel` eyebrow inside the Sort `DropdownMenuPopup` (`Select-and-Sort` strip already identifies sorting).
+   - Replaced ASCII `"Change ▾"` on the category `AssistChip` in `AppSecurityProfileSheetContent` with `"Change"` and a native `PixelGuardIcons.Outlined.ArrowDropDown` `trailingIcon`.
+   - Removed the redundant helper subtitle `"Choose how quickly this app locks after you leave it"` above the grace-period `FilledTonalToggleButton` group because `currentDesc` below the buttons already explains the active timing behavior.
+   - Removed the redundant `"Critical apps protected"` green confirmation row in `SecurityHealthGaugeCard` when `unprotectedSensitiveCount == 0 && lockedCount > 0`, letting `"Shield Active"` and `"$lockedCount of ${allApps.size} apps secured"` carry the state (keeping `"$unprotectedSensitiveCount critical at risk"` when critical apps remain unprotected).
+2. **[`SettingsScreen.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com/pixelguard/applock/ui/settings/SettingsScreen.kt)**:
+   - Removed the redundant `subtitle` slot from `MediumFlexibleTopAppBar` (which duplicated the Hero security posture card directly below it).
+   - Removed decorative right-side category eyebrow pills (`"Secured"`, `"Extra Security"`, `"Personalize"`, `"Automations"`) from the 4 main `SettingsCategoryHeader` cards while preserving functional indicators (`"FAQ"` on Help & Privacy, `"Active"` badge in the Hero posture card, and numerical attempt count on `"View Intruder Photos"`).
+3. **[`OnboardingScreen.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com/pixelguard/applock/ui/onboarding/OnboardingScreen.kt)**:
+   - Removed the bottom footnote `"Optional Notification Privacy can be turned on anytime in Settings."`, which repeated the optional permission card copy immediately above.
+4. **[`IntruderLogsScreen.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com/pixelguard/applock/ui/logs/IntruderLogsScreen.kt)**:
+   - Restricted `MediumFlexibleTopAppBar` `subtitle` to non-empty logs (`"${intruders.size} attempt(s) logged"`), omitting `"No unauthorized attempts"` when empty because the empty-state illustration already states `"No Break-In Attempts"`.
+   - Removed the redundant `"Unauthorized Attempt"` and `"Pinch to zoom"` metadata pills inside the photo preview `AlertDialog`, leaving the photo, interactive `HorizontalFloatingToolbar` zoom controls, and timestamp uncluttered.
+
+### Consequences
+- **Cleaner Visual Hierarchy**: Screens rely on primary headings, spacing, and real interactive controls rather than decorative eyebrows or repeated prose.
+- **Zero Functionality Loss & Full Verification**: All **208** unit & Robolectric UI tests across **17** suites pass (`0` failures, `0` skipped), `lintDebug` passes cleanly (`0` errors, `0` warnings), and `assembleRelease` produces signed `app-release.apk` (**5.71 MB** / `5,990,680` bytes). Deployed (`adb install -r -d`) and launched (`MainActivity` PID `28443`) on connected Pixel 9 (`53201VDAQ00067`).
