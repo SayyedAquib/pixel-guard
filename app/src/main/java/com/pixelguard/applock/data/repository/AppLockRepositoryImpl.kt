@@ -24,6 +24,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -43,6 +45,7 @@ class AppLockRepositoryImpl(
     private val _intruderRecords = MutableStateFlow<List<IntruderRecord>>(emptyList())
     override val intruderRecords: Flow<List<IntruderRecord>> = _intruderRecords.asStateFlow()
 
+    private val intruderMutex = Mutex()
     private val repoScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
     @androidx.annotation.VisibleForTesting
@@ -117,6 +120,11 @@ class AppLockRepositoryImpl(
         persistSnapshotNow()
     }
 
+    override suspend fun updatePreferences(transform: (LockPreferences) -> LockPreferences) {
+        preferencesDataStore.updatePreferences(transform)
+        persistSnapshotNow()
+    }
+
     override suspend fun hasPinSet(): Boolean {
         return preferencesDataStore.pinHashFlow.first() != null
     }
@@ -188,7 +196,7 @@ class AppLockRepositoryImpl(
         val isCorrect = cryptoManager.verifyHash(computedHash, storedHash)
 
         if (isCorrect) {
-            com.pixelguard.applock.domain.usecase.SessionManager.resetFailedAttempts(targetPackage)
+            com.pixelguard.applock.domain.usecase.SessionManager.resetPackageAttempts(targetPackage)
             VerifyPinResult.Success
         } else {
             com.pixelguard.applock.domain.usecase.SessionManager.incrementFailedAttempts(targetPackage)
@@ -392,146 +400,167 @@ class AppLockRepositoryImpl(
         } catch (_: Exception) {}
     }
 
-    override suspend fun addIntruderRecord(record: IntruderRecord) {
-        val updated = _intruderRecords.value.toMutableList()
-        updated.add(0, record)
-        _intruderRecords.value = updated
-        saveIntruderRecords(updated)
+    override suspend fun addIntruderRecord(record: IntruderRecord) = withContext(Dispatchers.IO) {
+        intruderMutex.withLock {
+            val updated = _intruderRecords.value.toMutableList()
+            updated.add(0, record)
+            _intruderRecords.value = updated
+            saveIntruderRecords(updated)
+        }
     }
 
-    override suspend fun deleteIntruderRecord(id: String) {
-        val record = _intruderRecords.value.find { it.id == id }
-        record?.let {
-            val photoFile = File(it.photoPath)
-            if (photoFile.exists()) photoFile.delete()
+    override suspend fun deleteIntruderRecord(id: String) = withContext(Dispatchers.IO) {
+        intruderMutex.withLock {
+            val record = _intruderRecords.value.find { it.id == id }
+            record?.let {
+                val photoFile = File(it.photoPath)
+                if (photoFile.exists()) photoFile.delete()
+            }
+            val updated = _intruderRecords.value.filterNot { it.id == id }
+            _intruderRecords.value = updated
+            saveIntruderRecords(updated)
         }
-        val updated = _intruderRecords.value.filterNot { it.id == id }
-        _intruderRecords.value = updated
-        saveIntruderRecords(updated)
     }
 
-    override suspend fun clearAllIntruderRecords() {
-        _intruderRecords.value.forEach {
-            val photoFile = File(it.photoPath)
-            if (photoFile.exists()) photoFile.delete()
+    override suspend fun clearAllIntruderRecords() = withContext(Dispatchers.IO) {
+        intruderMutex.withLock {
+            _intruderRecords.value.forEach {
+                val photoFile = File(it.photoPath)
+                if (photoFile.exists()) photoFile.delete()
+            }
+            _intruderRecords.value = emptyList()
+            val encFile = File(context.filesDir, "intruder_records.enc")
+            if (encFile.exists()) encFile.delete()
+            val legacyFile = File(context.filesDir, "intruder_records.json")
+            if (legacyFile.exists()) legacyFile.delete()
         }
-        _intruderRecords.value = emptyList()
-        val encFile = File(context.filesDir, "intruder_records.enc")
-        if (encFile.exists()) encFile.delete()
-        val legacyFile = File(context.filesDir, "intruder_records.json")
-        if (legacyFile.exists()) legacyFile.delete()
     }
 
     override suspend fun enableRecommendedShields() {
-        val current = preferences.first()
-        updatePreferences(current.copy(isSettingsProtected = true, isRecentsMaskingEnabled = true))
+        updatePreferences { current ->
+            current.copy(isSettingsProtected = true, isRecentsMaskingEnabled = true)
+        }
     }
 
     override suspend fun setCategoryOverride(packageName: String, category: AppCategory?) {
-        val current = preferences.first()
-        val obj = try {
-            JSONObject(current.categoryOverridesJson)
-        } catch (_: Exception) {
-            JSONObject()
+        updatePreferences { current ->
+            val obj = try {
+                JSONObject(current.categoryOverridesJson)
+            } catch (_: Exception) {
+                JSONObject()
+            }
+            if (category == null) {
+                obj.remove(packageName)
+            } else {
+                obj.put(packageName, category.name)
+            }
+            current.copy(categoryOverridesJson = obj.toString())
         }
-        if (category == null) {
-            obj.remove(packageName)
-        } else {
-            obj.put(packageName, category.name)
-        }
-        updatePreferences(current.copy(categoryOverridesJson = obj.toString()))
     }
 
     override suspend fun createUserTag(tag: String) {
         val trimmed = tag.trim()
         if (trimmed.isBlank()) return
-        val current = preferences.first()
-        val tags = current.getUserCustomTags().toMutableList()
-        if (!tags.any { it.equals(trimmed, ignoreCase = true) }) {
-            tags.add(trimmed)
-            val array = JSONArray(tags)
-            updatePreferences(current.copy(userCustomTagsJson = array.toString()))
+        updatePreferences { current ->
+            val tags = current.getUserCustomTags().toMutableList()
+            if (!tags.any { it.equals(trimmed, ignoreCase = true) }) {
+                tags.add(trimmed)
+                val array = JSONArray(tags)
+                current.copy(userCustomTagsJson = array.toString())
+            } else {
+                current
+            }
         }
     }
 
     override suspend fun deleteUserTag(tag: String) {
-        val current = preferences.first()
-        val tags = current.getUserCustomTags().filterNot { it.equals(tag, ignoreCase = true) }
-        val array = JSONArray(tags)
+        updatePreferences { current ->
+            val tags = current.getUserCustomTags().filterNot { it.equals(tag, ignoreCase = true) }
+            val array = JSONArray(tags)
 
-        val appTagsObj = try {
-            JSONObject(current.appCustomTagsJson)
-        } catch (_: Exception) {
-            JSONObject()
-        }
-        val keys = appTagsObj.keys()
-        val newAppTagsObj = JSONObject()
-        while (keys.hasNext()) {
-            val pkg = keys.next()
-            val arr = appTagsObj.getJSONArray(pkg)
-            val updatedList = mutableListOf<String>()
-            for (i in 0 until arr.length()) {
-                val t = arr.getString(i)
-                if (!t.equals(tag, ignoreCase = true)) {
-                    updatedList.add(t)
+            val appTagsObj = try {
+                JSONObject(current.appCustomTagsJson)
+            } catch (_: Exception) {
+                JSONObject()
+            }
+            val keys = appTagsObj.keys()
+            val newAppTagsObj = JSONObject()
+            while (keys.hasNext()) {
+                val pkg = keys.next()
+                val arr = appTagsObj.getJSONArray(pkg)
+                val updatedList = mutableListOf<String>()
+                for (i in 0 until arr.length()) {
+                    val t = arr.getString(i)
+                    if (!t.equals(tag, ignoreCase = true)) {
+                        updatedList.add(t)
+                    }
+                }
+                if (updatedList.isNotEmpty()) {
+                    newAppTagsObj.put(pkg, JSONArray(updatedList))
                 }
             }
-            if (updatedList.isNotEmpty()) {
-                newAppTagsObj.put(pkg, JSONArray(updatedList))
-            }
-        }
 
-        updatePreferences(current.copy(
-            userCustomTagsJson = array.toString(),
-            appCustomTagsJson = newAppTagsObj.toString()
-        ))
+            current.copy(
+                userCustomTagsJson = array.toString(),
+                appCustomTagsJson = newAppTagsObj.toString()
+            )
+        }
     }
 
     override suspend fun addTagToApp(packageName: String, tag: String) {
         val trimmed = tag.trim()
         if (trimmed.isBlank()) return
-        val current = preferences.first()
+        updatePreferences { current ->
+            val userTags = current.getUserCustomTags().toMutableList()
+            if (!userTags.any { it.equals(trimmed, ignoreCase = true) }) {
+                userTags.add(trimmed)
+            }
 
-        val userTags = current.getUserCustomTags().toMutableList()
-        if (!userTags.any { it.equals(trimmed, ignoreCase = true) }) {
-            userTags.add(trimmed)
-        }
+            val appTagsObj = try {
+                JSONObject(current.appCustomTagsJson)
+            } catch (_: Exception) {
+                JSONObject()
+            }
+            val existingTags = current.getAppTags(packageName).toMutableList()
+            if (!existingTags.any { it.equals(trimmed, ignoreCase = true) }) {
+                existingTags.add(trimmed)
+            }
+            appTagsObj.put(packageName, JSONArray(existingTags))
 
-        val appTagsObj = try {
-            JSONObject(current.appCustomTagsJson)
-        } catch (_: Exception) {
-            JSONObject()
+            current.copy(
+                userCustomTagsJson = JSONArray(userTags).toString(),
+                appCustomTagsJson = appTagsObj.toString()
+            )
         }
-        val existingTags = current.getAppTags(packageName).toMutableList()
-        if (!existingTags.any { it.equals(trimmed, ignoreCase = true) }) {
-            existingTags.add(trimmed)
-        }
-        appTagsObj.put(packageName, JSONArray(existingTags))
-
-        updatePreferences(current.copy(
-            userCustomTagsJson = JSONArray(userTags).toString(),
-            appCustomTagsJson = appTagsObj.toString()
-        ))
     }
 
     override suspend fun removeTagFromApp(packageName: String, tag: String) {
-        val current = preferences.first()
-        val appTagsObj = try {
-            JSONObject(current.appCustomTagsJson)
-        } catch (_: Exception) {
-            JSONObject()
+        updatePreferences { current ->
+            val appTagsObj = try {
+                JSONObject(current.appCustomTagsJson)
+            } catch (_: Exception) {
+                JSONObject()
+            }
+            val existingTags = current.getAppTags(packageName).filterNot { it.equals(tag, ignoreCase = true) }
+            if (existingTags.isEmpty()) {
+                appTagsObj.remove(packageName)
+            } else {
+                appTagsObj.put(packageName, JSONArray(existingTags))
+            }
+            current.copy(appCustomTagsJson = appTagsObj.toString())
         }
-        val existingTags = current.getAppTags(packageName).filterNot { it.equals(tag, ignoreCase = true) }
-        if (existingTags.isEmpty()) {
-            appTagsObj.remove(packageName)
-        } else {
-            appTagsObj.put(packageName, JSONArray(existingTags))
-        }
-        updatePreferences(current.copy(appCustomTagsJson = appTagsObj.toString()))
     }
 
     override suspend fun exportEncryptedDiagnostics(recoveryKey: String): File = withContext(Dispatchers.IO) {
+        val creds = preferencesDataStore.pinCredentialsFlow.first()
+        if (creds.recoveryHash != null && !verifyRecoveryCode(recoveryKey)) {
+            throw SecurityException("Recovery key does not match configured recovery key")
+        }
         val snapshot = com.pixelguard.applock.data.local.SecuritySnapshotManager.loadSnapshot(context)
+        val currentPrefs = preferences.first()
+        val hasNotifPerm = com.pixelguard.applock.data.permission.SystemPermissionChecker(context)
+            .checkPermissions()
+            .hasNotificationPermission
         val packageManager = context.packageManager
         val pInfo = try {
             packageManager.getPackageInfo(context.packageName, 0)
@@ -560,7 +589,7 @@ class AppLockRepositoryImpl(
                 android.os.Build.VERSION.SECURITY_PATCH
             } else "N/A",
             isUsageStatsActive = com.pixelguard.applock.service.usage.AppUsageDetector.hasUsageStatsPermission(context),
-            isNotificationShieldActive = true,
+            isNotificationShieldActive = currentPrefs.isNotificationShieldEnabled && hasNotifPerm,
             snapshot = snapshot,
             intruderRecordsCount = records,
             globalFailedAttempts = failedAttempts,

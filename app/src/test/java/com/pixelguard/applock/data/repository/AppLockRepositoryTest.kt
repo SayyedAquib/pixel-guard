@@ -118,5 +118,24 @@ class AppLockRepositoryTest {
         val result = repository.verifyPinResult("849201")
         assertEquals(VerifyPinResult.Unrecoverable, result)
     }
+
+    @Test
+    fun preferencesFlow_whenLockTypeCorrupted_fallsBackToPinWithoutThrowing() = runTest {
+        dataStore.setRawLockTypeForTest("INVALID_CORRUPT_TYPE")
+        val prefs = dataStore.preferencesFlow.first()
+        assertEquals(com.pixelguard.applock.data.model.LockType.PIN, prefs.lockType)
+    }
+
+    @Test
+    fun exportEncryptedDiagnostics_reflectsNotificationShieldPreference() = runTest {
+        val recoveryCode = repository.setPin("849201")
+        repository.updatePreferences { it.copy(isNotificationShieldEnabled = false) }
+        val exportFile = repository.exportEncryptedDiagnostics(recoveryCode)
+
+        val exporter = com.pixelguard.applock.data.local.DiagnosticExporter(cryptoManager)
+        val decrypted = exporter.decryptAuditPayload(exportFile.readBytes(), recoveryCode)
+        val securityObj = org.json.JSONObject(decrypted).getJSONObject("security")
+        assertFalse(securityObj.getBoolean("isNotificationShieldActive"))
+    }
 }
 

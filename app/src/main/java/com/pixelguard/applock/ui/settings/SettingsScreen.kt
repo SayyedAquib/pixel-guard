@@ -3,6 +3,7 @@ package com.pixelguard.applock.ui.settings
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.widget.Toast
 import androidx.compose.ui.res.stringResource
 import com.pixelguard.applock.R
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -123,13 +124,10 @@ fun SettingsScreen(
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { isGranted ->
-        if (isGranted) {
-            viewModel.updatePreferences(prefs.copy(isIntruderSelfieEnabled = true))
-        } else {
-            viewModel.updatePreferences(prefs.copy(isIntruderSelfieEnabled = false))
-        }
+        viewModel.updatePreference { it.copy(isIntruderSelfieEnabled = isGranted) }
     }
     var showChangePinSheet by remember { mutableStateOf(false) }
+    var changedPinRecoveryCode by remember { mutableStateOf<String?>(null) }
     var showGracePeriodSheet by remember { mutableStateOf(false) }
     var showScheduleSheet by remember { mutableStateOf(false) }
     var showQuickTilePauseSheet by remember { mutableStateOf(false) }
@@ -322,7 +320,7 @@ fun SettingsScreen(
                     subtitle = stringResource(R.string.settings_biometrics_desc),
                     iconRes = PixelGuardIcons.Drawables.Fingerprint,
                     checked = prefs.isBiometricsEnabled,
-                    onCheckedChange = { viewModel.updatePreferences(prefs.copy(isBiometricsEnabled = it)) }
+                    onCheckedChange = { enabled -> viewModel.updatePreference { it.copy(isBiometricsEnabled = enabled) } }
                 )
 
                 HorizontalDivider(
@@ -347,7 +345,7 @@ fun SettingsScreen(
                     subtitle = stringResource(R.string.settings_scramble_pin_desc),
                     iconRes = PixelGuardIcons.Drawables.ShieldFilled,
                     checked = prefs.isScramblePinEnabled,
-                    onCheckedChange = { viewModel.updatePreferences(prefs.copy(isScramblePinEnabled = it)) }
+                    onCheckedChange = { enabled -> viewModel.updatePreference { it.copy(isScramblePinEnabled = enabled) } }
                 )
             }
 
@@ -363,7 +361,7 @@ fun SettingsScreen(
                     subtitle = stringResource(R.string.settings_recents_masking_desc),
                     iconRes = PixelGuardIcons.Drawables.VisibilityOffFilled,
                     checked = prefs.isRecentsMaskingEnabled,
-                    onCheckedChange = { viewModel.updatePreferences(prefs.copy(isRecentsMaskingEnabled = it)) }
+                    onCheckedChange = { enabled -> viewModel.updatePreference { it.copy(isRecentsMaskingEnabled = enabled) } }
                 )
 
                 HorizontalDivider(
@@ -376,7 +374,7 @@ fun SettingsScreen(
                     subtitle = "Hides private message previews from locked apps in your notification bar",
                     iconRes = PixelGuardIcons.Drawables.NotificationsFilled,
                     checked = prefs.isNotificationShieldEnabled,
-                    onCheckedChange = { viewModel.updatePreferences(prefs.copy(isNotificationShieldEnabled = it)) }
+                    onCheckedChange = { enabled -> viewModel.updatePreference { it.copy(isNotificationShieldEnabled = enabled) } }
                 )
 
                 HorizontalDivider(
@@ -392,12 +390,12 @@ fun SettingsScreen(
                     onCheckedChange = { enabled ->
                         if (enabled) {
                             if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-                                viewModel.updatePreferences(prefs.copy(isIntruderSelfieEnabled = true))
+                                viewModel.updatePreference { it.copy(isIntruderSelfieEnabled = true) }
                             } else {
                                 cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                             }
                         } else {
-                            viewModel.updatePreferences(prefs.copy(isIntruderSelfieEnabled = false))
+                            viewModel.updatePreference { it.copy(isIntruderSelfieEnabled = false) }
                         }
                     }
                 )
@@ -423,7 +421,7 @@ fun SettingsScreen(
                     subtitle = stringResource(R.string.settings_protect_settings_desc),
                     iconRes = PixelGuardIcons.Drawables.SecurityFilled,
                     checked = prefs.isSettingsProtected,
-                    onCheckedChange = { viewModel.updatePreferences(prefs.copy(isSettingsProtected = it)) }
+                    onCheckedChange = { enabled -> viewModel.updatePreference { it.copy(isSettingsProtected = enabled) } }
                 )
 
                 HorizontalDivider(
@@ -436,7 +434,7 @@ fun SettingsScreen(
                     subtitle = stringResource(R.string.settings_protect_playstore_desc),
                     iconRes = PixelGuardIcons.Drawables.ShieldFilled,
                     checked = prefs.isPlayStoreProtected,
-                    onCheckedChange = { viewModel.updatePreferences(prefs.copy(isPlayStoreProtected = it)) }
+                    onCheckedChange = { enabled -> viewModel.updatePreference { it.copy(isPlayStoreProtected = enabled) } }
                 )
 
                 HorizontalDivider(
@@ -449,7 +447,7 @@ fun SettingsScreen(
                     subtitle = stringResource(R.string.settings_decoy_crash_desc),
                     iconRes = PixelGuardIcons.Drawables.VisibilityOffFilled,
                     checked = prefs.isDecoyCrashEnabled,
-                    onCheckedChange = { viewModel.updatePreferences(prefs.copy(isDecoyCrashEnabled = it)) }
+                    onCheckedChange = { enabled -> viewModel.updatePreference { it.copy(isDecoyCrashEnabled = enabled) } }
                 )
 
                 HorizontalDivider(
@@ -477,7 +475,7 @@ fun SettingsScreen(
                     subtitle = stringResource(R.string.settings_dynamic_theme_desc),
                     iconRes = PixelGuardIcons.Drawables.PaletteFilled,
                     checked = prefs.isDynamicAppThemingEnabled,
-                    onCheckedChange = { viewModel.updatePreferences(prefs.copy(isDynamicAppThemingEnabled = it)) }
+                    onCheckedChange = { enabled -> viewModel.updatePreference { it.copy(isDynamicAppThemingEnabled = enabled) } }
                 )
 
                 HorizontalDivider(
@@ -490,7 +488,7 @@ fun SettingsScreen(
                     subtitle = stringResource(R.string.settings_haptics_desc),
                     iconRes = PixelGuardIcons.Drawables.Vibration,
                     checked = prefs.isHapticsEnabled,
-                    onCheckedChange = { viewModel.updatePreferences(prefs.copy(isHapticsEnabled = it)) }
+                    onCheckedChange = { enabled -> viewModel.updatePreference { it.copy(isHapticsEnabled = enabled) } }
                 )
 
                 HorizontalDivider(
@@ -503,7 +501,7 @@ fun SettingsScreen(
                     subtitle = stringResource(R.string.settings_animations_desc),
                     iconRes = PixelGuardIcons.Drawables.MotionPhotosOn,
                     checked = prefs.isAnimationsEnabled,
-                    onCheckedChange = { viewModel.updatePreferences(prefs.copy(isAnimationsEnabled = it)) }
+                    onCheckedChange = { enabled -> viewModel.updatePreference { it.copy(isAnimationsEnabled = enabled) } }
                 )
             }
 
@@ -541,7 +539,7 @@ fun SettingsScreen(
                     subtitle = stringResource(R.string.settings_night_lockdown_desc),
                     iconRes = PixelGuardIcons.Drawables.BedtimeFilled,
                     checked = prefs.isScheduleEnabled,
-                    onCheckedChange = { viewModel.updatePreferences(prefs.copy(isScheduleEnabled = it)) }
+                    onCheckedChange = { enabled -> viewModel.updatePreference { it.copy(isScheduleEnabled = enabled) } }
                 )
 
                 if (prefs.isScheduleEnabled) {
@@ -580,7 +578,7 @@ fun SettingsScreen(
                         }
                         Switch(
                             checked = prefs.isNightLockdownPinOnly,
-                            onCheckedChange = { viewModel.updatePreferences(prefs.copy(isNightLockdownPinOnly = it)) },
+                            onCheckedChange = { enabled -> viewModel.updatePreference { it.copy(isNightLockdownPinOnly = enabled) } },
                             thumbContent = if (prefs.isNightLockdownPinOnly) {
                                 {
                                     Icon(
@@ -604,7 +602,7 @@ fun SettingsScreen(
                     subtitle = "Add a quick button in your swipe-down settings to pause app lock temporarily",
                     iconRes = PixelGuardIcons.Drawables.DashboardFilled,
                     checked = prefs.isQuickTileEnabled,
-                    onCheckedChange = { viewModel.updatePreferences(prefs.copy(isQuickTileEnabled = it)) }
+                    onCheckedChange = { enabled -> viewModel.updatePreference { it.copy(isQuickTileEnabled = enabled) } }
                 )
 
                 if (prefs.isQuickTileEnabled) {
@@ -642,7 +640,7 @@ fun SettingsScreen(
                     subtitle = "Show individual lock timer badges for each app on the main screen",
                     iconRes = PixelGuardIcons.Drawables.HourglassTopFilled,
                     checked = prefs.isPerAppGraceEnabled,
-                    onCheckedChange = { viewModel.updatePreferences(prefs.copy(isPerAppGraceEnabled = it)) }
+                    onCheckedChange = { enabled -> viewModel.updatePreference { it.copy(isPerAppGraceEnabled = enabled) } }
                 )
 
                 if (prefs.isPerAppGraceEnabled) {
@@ -651,7 +649,7 @@ fun SettingsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
-                                viewModel.updatePreferences(prefs.copy(appGracePeriodsJson = "{}"))
+                                viewModel.updatePreference { it.copy(appGracePeriodsJson = "{}") }
                             }
                             .padding(start = 52.dp, top = 4.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -686,14 +684,30 @@ fun SettingsScreen(
             ChangePinSheetContent(
                 onDismiss = { showChangePinSheet = false },
                 onSavePin = { pin ->
-                    viewModel.setMasterPin(pin)
-                    showChangePinSheet = false
+                    viewModel.setMasterPin(
+                        pin = pin,
+                        onError = { message ->
+                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                        },
+                        onComplete = { newRecoveryCode ->
+                            showChangePinSheet = false
+                            changedPinRecoveryCode = newRecoveryCode
+                        }
+                    )
                 },
                 onVerifyCurrentPin = { pin ->
                     viewModel.verifyMasterPinForChange(pin)
                 }
             )
         }
+    }
+
+    changedPinRecoveryCode?.let { newCode ->
+        com.pixelguard.applock.ui.common.RecoveryKeyConfirmationDialog(
+            recoveryCode = newCode,
+            description = stringResource(R.string.settings_recovery_rotated_desc),
+            onConfirmed = { changedPinRecoveryCode = null }
+        )
     }
 
     // Material 3 Modal Bottom Sheet: Default Lock Frequency
@@ -712,7 +726,7 @@ fun SettingsScreen(
             GlobalGracePeriodSheetContent(
                 currentGracePeriodSeconds = prefs.gracePeriodSeconds,
                 onSelectGracePeriod = { seconds ->
-                    viewModel.updatePreferences(prefs.copy(gracePeriodSeconds = seconds))
+                    viewModel.updatePreference { it.copy(gracePeriodSeconds = seconds) }
                     showGracePeriodSheet = false
                 }
             )
@@ -737,12 +751,12 @@ fun SettingsScreen(
                 initialEndHour = prefs.scheduleEndHour,
                 onDismiss = { showScheduleSheet = false },
                 onSaveSchedule = { start, end ->
-                    viewModel.updatePreferences(
-                        prefs.copy(
+                    viewModel.updatePreference {
+                        it.copy(
                             scheduleStartHour = start,
                             scheduleEndHour = end
                         )
-                    )
+                    }
                     showScheduleSheet = false
                 }
             )
@@ -765,7 +779,7 @@ fun SettingsScreen(
             QuickTilePauseSheetContent(
                 currentPauseMinutes = prefs.quickTilePauseMinutes,
                 onSelectDuration = { mins ->
-                    viewModel.updatePreferences(prefs.copy(quickTilePauseMinutes = mins))
+                    viewModel.updatePreference { it.copy(quickTilePauseMinutes = mins) }
                     showQuickTilePauseSheet = false
                 }
             )
@@ -829,7 +843,13 @@ fun SettingsScreen(
                             return@Button
                         }
                         isExportingDiagnostic = true
-                        viewModel.exportDiagnostics(diagnosticRecoveryInput) { exportFile ->
+                        viewModel.exportDiagnostics(
+                            recoveryKey = diagnosticRecoveryInput,
+                            onError = { errMsg ->
+                                isExportingDiagnostic = false
+                                diagnosticExportError = errMsg
+                            }
+                        ) { exportFile ->
                             isExportingDiagnostic = false
                             showDiagnosticExportDialog = false
                             diagnosticRecoveryState.clearText()

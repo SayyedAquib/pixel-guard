@@ -32,4 +32,9 @@ sealed interface AppGateState {
      * User has successfully authenticated. Main app dashboard is accessible.
      */
     data object Authenticated : AppGateState
+
+    /**
+     * DataStore failed to load preferences or credentials. Fail-closed with recovery UI.
+     */
+    data class Error(val message: String) : AppGateState
 }

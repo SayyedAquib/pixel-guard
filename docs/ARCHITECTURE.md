@@ -80,9 +80,11 @@ com.pixelguard.applock/
 └── ui/
     ├── main/
     │   ├── MainActivity.kt            # Edge-to-edge entry point & 120Hz display mode setter
-    │   ├── AppGateState.kt            # Explicit self-lock gate state (Loading, Onboarding, Locked, Authenticated)
+    │   ├── AppGateState.kt            # Explicit self-lock gate state (Loading, Onboarding, Locked, Authenticated, Error)
     │   ├── MainViewModel.kt           # StateFlow provider & business logic
     │   └── MainScreen.kt              # App management dashboard & 1-tap batch controls
+    ├── common/
+    │   └── RecoveryKeyDialog.kt       # Shared mandatory 16-char recovery key confirmation dialog
     ├── lock/
     │   ├── LockActivity.kt            # Dedicated full-screen lock container with zero-tap biometrics
     │   └── LockActivityState.kt       # Explicit activity lifecycle state (Idle, Launching, Visible, Dismissed)

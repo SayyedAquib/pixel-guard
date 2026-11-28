@@ -138,6 +138,9 @@ object AppUsageDetector {
 
     /**
      * Queries Android UsageStatsManager for the most recently resumed top-level package.
+     *
+     * Uses a 3-second lookback window by default (wider than the 200-350ms polling interval)
+     * so rapid ACTIVITY_RESUMED transitions are never missed across brief scheduler jitter.
      */
     fun queryLatestResumedPackage(context: Context, lookbackWindowMs: Long = 3000L): String? {
         val usageStatsManager = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return null

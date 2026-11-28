@@ -24,6 +24,7 @@ import com.pixelguard.applock.BuildConfig
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 class NotificationShieldService : NotificationListenerService() {
 
@@ -31,6 +32,7 @@ class NotificationShieldService : NotificationListenerService() {
     @Volatile private var cachedPreferences: LockPreferences? = null
     @Volatile private var cachedLockedPackages: Set<String> = emptySet()
     @Volatile private var isObservingDataStore = false
+    private val selfCancelledCounts = ConcurrentHashMap<String, Int>()
 
     @Volatile
     var shieldState: NotificationShieldState = NotificationShieldState.Uninitialized
@@ -174,7 +176,9 @@ class NotificationShieldService : NotificationListenerService() {
                 }
             }
 
-            // 1. Cancel raw notification to prevent preview flash in status bar
+            // 1. Track self-cancellation before cancelling raw notification so onNotificationRemoved
+            // does not immediately delete Pixel Guard's masked placeholder
+            selfCancelledCounts.merge(sbn.key, 1, Int::plus)
             cancelNotification(sbn.key)
             if (BuildConfig.DEBUG) {
                 Log.d(TAG, "Shielded notification preview for locked package: $packageName")
@@ -216,18 +220,26 @@ class NotificationShieldService : NotificationListenerService() {
             .build()
 
         val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-        notificationManager?.notify(packageName, notificationId, notification)
+        notificationManager?.notify("$MASKED_TAG_PREFIX$packageName", notificationId, notification)
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         val pkg = sbn?.packageName ?: return
         if (pkg == applicationContext.packageName || sbn.isOngoing) return
 
+        var wasSelfCancelled = false
+        selfCancelledCounts.computeIfPresent(sbn.key) { _, count ->
+            wasSelfCancelled = true
+            if (count > 1) count - 1 else null
+        }
+        if (wasSelfCancelled) return
+
         val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-        notificationManager?.cancel(pkg, sbn.id)
+        notificationManager?.cancel("$MASKED_TAG_PREFIX$pkg", sbn.id)
     }
 
     companion object {
         private const val TAG = "NotificationShield"
+        internal const val MASKED_TAG_PREFIX = "pg_masked_"
     }
 }

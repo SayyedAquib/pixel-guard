@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.provider.Settings
 import android.text.TextUtils
+import androidx.core.app.NotificationManagerCompat
 import com.pixelguard.applock.service.usage.AppUsageDetector
 import com.pixelguard.applock.ui.main.PermissionStatus
 
@@ -19,13 +20,16 @@ class SystemPermissionChecker(private val context: Context) : PermissionChecker 
     override fun checkPermissions(): PermissionStatus {
         val hasOverlay = Settings.canDrawOverlays(context)
         val usageGranted = AppUsageDetector.hasUsageStatsPermission(context)
-        val notificationEnabled = isNotificationServiceEnabled(context)
+        val listenerEnabled = isNotificationServiceEnabled(context)
+        val postNotificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
 
         return PermissionStatus(
             hasOverlayPermission = hasOverlay,
             hasUsagePermission = usageGranted,
             hasAccessibilityPermission = false,
-            hasNotificationPermission = notificationEnabled
+            hasNotificationPermission = listenerEnabled && postNotificationsEnabled,
+            hasNotificationListenerPermission = listenerEnabled,
+            hasPostNotificationsPermission = postNotificationsEnabled
         )
     }
 

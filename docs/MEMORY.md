@@ -1,9 +1,9 @@
 # Project Memory
 
 ## Current Status
-- **App Status**: Fully functional on **Compose Material 3 `1.5.0`** (`composeBom = "2026.11.01"`, `AGP 9.5.3`, `Kotlin 2.3.20`, `Gradle 9.6.0`, `compileSdk 37.1`) with minimalist interface subtraction applied (ADR 068), passing **208/208** tests, compiling cleanly with `lintDebug` (`0` errors, `0` warnings), and signed release APK built (`app-release.apk`, `5.71 MB` / `5,990,680` bytes).
+- **App Status**: Fully functional on **Compose Material 3 `1.5.0`** (`composeBom = "2026.11.01"`, `AGP 9.5.3`, `Kotlin 2.3.20`, `Gradle 9.6.0`, `compileSdk 37.1`) with minimalist interface subtraction (ADR 068) and full security/lifecycle hardening (ADR 069) applied, passing **220/220** tests across **18** suites, passing `lintDebug` (`0` errors), and signed release APK built (`app-release.apk`, `5.72 MB` / `5,995,656` bytes).
 - **Display Status**: Native Pixel 9 LTPO Actua Smooth Display enabled (dynamic 1Hz–120Hz VRR pacing, saving battery when static and boosting to 120Hz during touch/scroll).
-- **Battery & Thermal Footprint**: Ultra-low CPU wakeups (typeWindowStateChanged only, 50ms throttle, screen-off monitoring suspension, Camera ISP 10s cooldown).
+- **Battery & Thermal Footprint**: Ultra-low CPU wakeups (`UsageStatsManager` adaptive 200ms active / 350ms steady-state polling on `Dispatchers.Default`, Main-thread dispatch only on package transition or active interception, screen-off monitoring suspension, Camera ISP 10s monotonic cooldown).
 - **Biometric Status**: Zero-tap Pixel 9 ultrasonic fingerprint / Face Unlock prompts automatically on locked app open with custom Master PIN fallback.
 
 ## Recently Completed
@@ -522,6 +522,11 @@
     19. **Minimalist Interface Subtraction ("Less Is More") (ADR 068)**:
         - **Screen-Wide Decluttering**: Subtracted gratuitous eyebrow labels (`"Sort order"` in `MainScreen.kt`; `"Secured"`, `"Extra Security"`, `"Personalize"`, `"Automations"` in `SettingsScreen.kt`), redundant `MediumFlexibleTopAppBar` subtitles (`SettingsScreen.kt` TopAppBar subtitle and `"No unauthorized attempts"` empty subtitle in `IntruderLogsScreen.kt`), duplicate helper/status copy (timing subtitle in `MainScreen`'s profile sheet, `"Critical apps protected"` row in `SecurityHealthGaugeCard`, bottom footnote in `OnboardingScreen.kt`), and decorative dialog badges (`"Unauthorized Attempt"` and `"Pinch to zoom"` in `IntruderLogsScreen.kt`), and replaced `"Change ▾"` ASCII arrow with `"Change"` + native `PixelGuardIcons.Outlined.ArrowDropDown`.
         - **Verification**: Re-ran `testDebugUnitTest` (**208 / 208** passing across **17** suites, `0` failures, `0` skipped), `lintDebug` (`0` errors, `0` warnings), and `assembleRelease` (**5.71 MB** / `5,990,680` bytes); installed and launched (`MainActivity` PID `28443`) on connected Pixel 9 (`53201VDAQ00067`).
+    20. **Full-Codebase Security, Lifecycle, Concurrency & UX Hardening (ADR 069)**:
+        - **P0 Lock Integrity & Data Safety**: Split `AppLockForegroundService` cache readiness into `isLockedPackagesReady` + `isPreferencesReady`; wired `SessionManager.recordForegroundExitIfChanged()` before lock decisions so switching into a locked app ends the previous app's `ActiveForeground` state; guarded `LockType.valueOf(...)` in `PreferencesDataStore` and added `.catch` + `AppGateState.Error` fail-closed recovery in `MainViewModel`/`MainActivity`; fixed `MainViewModel.setAppGracePeriod()` so `GRACE_UNTIL_SCREEN_OFF` (`-2`) persists instead of deleting the override; extracted `RecoveryKeyConfirmationDialog` so changing the Master PIN in `SettingsScreen` forces acknowledgement of the regenerated recovery key.
+        - **P1 Auth, Permissions & Lifecycle**: Added reactive `SessionManager.lockoutVersion`, split `resetPackageAttempts()` vs `resetGlobalAttempts()`, and re-checked `!isLockedOut` inside biometric success callbacks (`LockActivity` & `MainActivity`); added `POST_NOTIFICATIONS` + listener state to `SystemPermissionChecker`; declared `HIDE_OVERLAY_WINDOWS` in `AndroidManifest.xml`; replaced `3000L` timing checks in `LockActivity` with explicit `hasUnlockedThisSession` and added `ACTION_PAUSE_REQUEST` handling to `onNewIntent()`.
+        - **P2/P3 Correctness, Concurrency & Polish**: Added atomic `PreferencesDataStore.updatePreferences(transform)` across ViewModel/repository mutations; moved all intruder record IO onto `Dispatchers.IO` under `intruderMutex`; tracked self-cancellations + `"pg_masked_"` tag namespace in `NotificationShieldService`; fixed reactive `decoyDismissed` and `lockoutTotalSecondsProvider` in `LockOverlayScreen`; retained `gateState` & `lastBackgroundStopTimestamp` in `MainViewModel` across config changes; fixed `exportEncryptedDiagnostics` notification shield reporting & recovery key validation; surfaced weak-PIN errors in `setMasterPin`; updated `SilentCameraCapture` to monotonic cooldown + `computeJpegOrientation`; removed dead `isForegroundServiceEnabled` flag; externalized remaining lock-screen strings.
+        - **Verification**: `testDebugUnitTest` passed **220 / 220** tests across **18** suites (`0` failures, `0` skipped), `lintDebug` exited `0`, and `assembleRelease` built `app-release.apk` (**5.72 MB** / `5,995,656` bytes). Installed (`adb install -r -d`) and launched (`MainActivity`, PID `1754`) on Pixel 9 (`53201VDAQ00067`).
 
 ## Next Steps
 - Upload verified `app-release.apk` to Google Play Console with FGS `specialUse` justification from `docs/STORE_SUBMISSION.md`.
@@ -535,9 +540,9 @@
 
 ## Session Handoff
 - Repository state:
-  - Unit & Compose UI Tests: **208** tests passing across **17** test suites (`0` failures, `0` skipped).
-  - Lint: `.\gradlew.bat lintDebug` passes with **0** errors and **0** warnings.
+  - Unit & Compose UI Tests: **220** tests passing across **18** test suites (`0` failures, `0` skipped).
+  - Lint: `.\gradlew.bat lintDebug` passes with exit code **0**.
   - Instrumented Test Baseline: `KeyStoreInstrumentedTest.kt` in `app/src/androidTest/`.
-  - Production Build: Signed minified release binary compiled via R8 (`app\build\outputs\apk\release\app-release.apk`, **5.71 MB** / `5,990,680` bytes), installed and running on Pixel 9 (`53201VDAQ00067`, `MainActivity`).
+  - Production Build: Signed minified release binary compiled via R8 (`app\build\outputs\apk\release\app-release.apk`, **5.72 MB** / `5,995,656` bytes).
   - Zero cloud leakage, zero hardcoded secrets, zero ephemeral clutter in workspace root.
 

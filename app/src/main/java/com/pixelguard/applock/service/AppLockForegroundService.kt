@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class AppLockForegroundService : Service() {
 
@@ -46,10 +47,13 @@ class AppLockForegroundService : Service() {
     val monitoringState: StateFlow<ForegroundMonitoringState> = _monitoringState.asStateFlow()
 
     private var lastPackage: String = ""
-    private var cachedLockedPackages: Set<String> = emptySet()
-    private var cachedPreferences: LockPreferences = LockPreferences()
-    private var isCachesReady: Boolean = false
-    private var isScreenInteractive: Boolean = true
+    @Volatile private var cachedLockedPackages: Set<String> = emptySet()
+    @Volatile private var cachedPreferences: LockPreferences = LockPreferences()
+    @Volatile private var isLockedPackagesReady: Boolean = false
+    @Volatile private var isPreferencesReady: Boolean = false
+    private val isCachesReady: Boolean
+        get() = isLockedPackagesReady && isPreferencesReady
+    @Volatile private var isScreenInteractive: Boolean = true
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -91,7 +95,8 @@ class AppLockForegroundService : Service() {
                 isPerAppGraceEnabled = snapshot.isPerAppGraceEnabled,
                 appGracePeriodsJson = snapshot.appGracePeriodsJson
             )
-            isCachesReady = true
+            isLockedPackagesReady = true
+            isPreferencesReady = true
         }
 
         // 2. Observe repository updates dynamically
@@ -103,7 +108,7 @@ class AppLockForegroundService : Service() {
                 }
                 .collect {
                     cachedLockedPackages = it
-                    isCachesReady = true
+                    isLockedPackagesReady = true
                 }
         }
         scope.launch {
@@ -113,7 +118,7 @@ class AppLockForegroundService : Service() {
                 }
                 .collect {
                     cachedPreferences = it
-                    isCachesReady = true
+                    isPreferencesReady = true
                 }
         }
 
@@ -155,25 +160,58 @@ class AppLockForegroundService : Service() {
     fun startMonitoringLoop() {
         monitoringJob?.cancel()
         monitoringJob = scope.launch(Dispatchers.Default) {
+            var steadyTicks = 0
+            var previousObservedPackage: String? = null
             while (isActive) {
                 if (!AppUsageDetector.hasUsageStatsPermission(this@AppLockForegroundService)) {
                     if (BuildConfig.DEBUG) {
                         Log.w(TAG, "Usage access revoked. Backing off monitoring loop.")
                     }
-                    _monitoringState.value = ForegroundMonitoringState.PermissionRevoked
+                    if (_monitoringState.value != ForegroundMonitoringState.PermissionRevoked) {
+                        _monitoringState.value = ForegroundMonitoringState.PermissionRevoked
+                    }
                     delay(5000L)
                     continue
                 }
                 if (isScreenInteractive) {
-                    _monitoringState.value = ForegroundMonitoringState.Active(lastPackage, isCachesReady)
                     val currentPackage = AppUsageDetector.queryLatestResumedPackage(this@AppLockForegroundService)
+                    val packageChanged = currentPackage != null && currentPackage != previousObservedPackage
+                    if (packageChanged) {
+                        previousObservedPackage = currentPackage
+                        steadyTicks = 0
+                    } else if (currentPackage != null) {
+                        steadyTicks = (steadyTicks + 1).coerceAtMost(100)
+                    }
+
+                    val desiredState = ForegroundMonitoringState.Active(lastPackage, isCachesReady)
+                    if (_monitoringState.value != desiredState) {
+                        _monitoringState.value = desiredState
+                    }
+
                     if (currentPackage != null) {
-                        launch(Dispatchers.Main) {
-                            processForegroundPackage(currentPackage)
+                        val isSelf = currentPackage == applicationContext.packageName
+                        val isSystem = AppUsageDetector.isKnownSystemOrTransient(currentPackage)
+                        val shouldEvaluateOnMain = packageChanged || (
+                            !isSelf &&
+                            !isSystem &&
+                            !LockActivity.isShowing &&
+                            !(LockActivity.isLaunching && LockActivity.activeTargetPackage == currentPackage) &&
+                            (!isCachesReady || AppUsageDetector.isTargetLocked(
+                                packageName = currentPackage,
+                                lockedPackages = cachedLockedPackages,
+                                isSettingsProtected = cachedPreferences.isSettingsProtected,
+                                isPlayStoreProtected = cachedPreferences.isPlayStoreProtected
+                            ))
+                        )
+                        if (shouldEvaluateOnMain) {
+                            withContext(Dispatchers.Main) {
+                                processForegroundPackage(currentPackage)
+                            }
                         }
                     }
                 }
-                delay(POLL_INTERVAL_MS)
+                val intervalMs = if (steadyTicks >= STEADY_TICKS_BEFORE_BACKOFF) IDLE_POLL_INTERVAL_MS else POLL_INTERVAL_MS
+                delay(intervalMs)
             }
         }
     }
@@ -198,13 +236,16 @@ class AppLockForegroundService : Service() {
         // 3. Ignore launcher / recents, record app switch for grace period
         if (AppUsageDetector.isLauncherOrRecents(this, packageName)) {
             if (lastPackage.isNotEmpty() && lastPackage != packageName) {
-                SessionManager.onAppSwitched(packageName, cachedPreferences.gracePeriodSeconds)
+                SessionManager.onAppSwitched(packageName)
             }
             lastPackage = packageName
             return false
         }
 
-        // 4. Cold-start fail-closed & lock target resolution
+        // 4. Record exit from previous foreground package before evaluating next app
+        SessionManager.recordForegroundExitIfChanged(packageName)
+
+        // 5. Cold-start fail-closed & lock target resolution
         val isLocked = if (!isCachesReady) {
             true
         } else {
@@ -244,8 +285,8 @@ class AppLockForegroundService : Service() {
                 SessionManager.markAppResumed(packageName)
             }
         } else {
-            if (packageName != lastPackage) {
-                SessionManager.onAppSwitched(packageName, cachedPreferences.gracePeriodSeconds)
+            if (packageName != lastPackage || SessionManager.currentForegroundPackage != packageName) {
+                SessionManager.onAppSwitched(packageName)
             }
         }
 
@@ -316,16 +357,17 @@ class AppLockForegroundService : Service() {
     // --- Testing Hooks ---
     internal fun setCachedLockedPackagesForTest(packages: Set<String>) {
         cachedLockedPackages = packages
-        isCachesReady = true
+        isLockedPackagesReady = true
     }
 
     internal fun setCachedPreferencesForTest(preferences: LockPreferences) {
         cachedPreferences = preferences
-        isCachesReady = true
+        isPreferencesReady = true
     }
 
     internal fun setCachesReadyForTest(ready: Boolean) {
-        isCachesReady = ready
+        isLockedPackagesReady = ready
+        isPreferencesReady = ready
     }
 
     internal fun setLastPackageForTest(pkg: String) {
@@ -343,6 +385,8 @@ class AppLockForegroundService : Service() {
     companion object {
         const val NOTIFICATION_ID = 1001
         const val POLL_INTERVAL_MS = 200L
+        const val IDLE_POLL_INTERVAL_MS = 350L
+        private const val STEADY_TICKS_BEFORE_BACKOFF = 5
         private const val TAG = "AppLockForegroundService"
 
         fun start(context: Context) {

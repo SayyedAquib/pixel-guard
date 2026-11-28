@@ -10,9 +10,13 @@ import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
 import android.media.ImageReader
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import android.util.Log
+import android.view.Surface
+import android.view.WindowManager
 import androidx.core.content.ContextCompat
 import com.pixelguard.applock.BuildConfig
 import java.io.File
@@ -195,7 +199,10 @@ class SilentCameraCapture(private val context: Context) {
                     }
                 }
                 val sensorOrientation = characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 270
-                set(CaptureRequest.JPEG_ORIENTATION, sensorOrientation)
+                val lensFacing = characteristics.get(CameraCharacteristics.LENS_FACING) ?: CameraCharacteristics.LENS_FACING_FRONT
+                val displayRotationDegrees = getDisplayRotationDegrees()
+                val jpegOrientation = computeJpegOrientation(sensorOrientation, lensFacing, displayRotationDegrees)
+                set(CaptureRequest.JPEG_ORIENTATION, jpegOrientation)
                 set(CaptureRequest.JPEG_QUALITY, 85.toByte())
             }
 
@@ -242,6 +249,25 @@ class SilentCameraCapture(private val context: Context) {
             transitionTo(CameraCaptureState.Failed("Session creation failed: ${e.message}", e))
             if (BuildConfig.DEBUG) Log.e(TAG, "Session creation failed: ${e.message}")
             cleanup()
+        }
+    }
+
+    private fun getDisplayRotationDegrees(): Int {
+        val rotation = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                context.display?.rotation
+            } else {
+                @Suppress("DEPRECATION")
+                (context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager)?.defaultDisplay.let { it?.rotation }
+            }
+        } catch (_: Exception) {
+            null
+        } ?: Surface.ROTATION_0
+        return when (rotation) {
+            Surface.ROTATION_90 -> 90
+            Surface.ROTATION_180 -> 180
+            Surface.ROTATION_270 -> 270
+            else -> 0
         }
     }
 
@@ -299,10 +325,31 @@ class SilentCameraCapture(private val context: Context) {
                 ?: supportedSizes[0]
         }
 
+        private fun monotonicNowMs(): Long {
+            return try {
+                val elapsed = SystemClock.elapsedRealtime()
+                if (elapsed > 0L) elapsed else System.currentTimeMillis()
+            } catch (_: Throwable) {
+                System.currentTimeMillis()
+            }
+        }
+
+        internal fun computeJpegOrientation(
+            sensorOrientation: Int,
+            lensFacing: Int,
+            displayRotationDegrees: Int
+        ): Int {
+            return if (lensFacing == CameraCharacteristics.LENS_FACING_FRONT) {
+                (sensorOrientation + displayRotationDegrees) % 360
+            } else {
+                (sensorOrientation - displayRotationDegrees + 360) % 360
+            }
+        }
+
         /**
          * Evaluates the explicit [CameraCaptureState] of the camera hardware (Idle, CapturingStill, InCooldown).
          */
-        fun getHardwareState(currentTimeMs: Long = System.currentTimeMillis()): CameraCaptureState {
+        fun getHardwareState(currentTimeMs: Long = monotonicNowMs()): CameraCaptureState {
             if (isCapturing.get()) return CameraCaptureState.CapturingStill
             val elapsed = currentTimeMs - lastCaptureTimestampMs
             return if (lastCaptureTimestampMs > 0L && elapsed < CAPTURE_COOLDOWN_MS) {
@@ -316,14 +363,14 @@ class SilentCameraCapture(private val context: Context) {
          * Checks whether a new intruder photo can be captured based on hardware concurrency
          * lock and the 10-second thermal cooldown.
          */
-        fun canCapture(currentTimeMs: Long = System.currentTimeMillis()): Boolean {
+        fun canCapture(currentTimeMs: Long = monotonicNowMs()): Boolean {
             return getHardwareState(currentTimeMs) is CameraCaptureState.Idle
         }
 
         /**
          * Atomically claims the camera hardware capture lock if outside the cooldown window.
          */
-        fun tryAcquireCapture(currentTimeMs: Long = System.currentTimeMillis()): Boolean {
+        fun tryAcquireCapture(currentTimeMs: Long = monotonicNowMs()): Boolean {
             if (!canCapture(currentTimeMs)) return false
             if (isCapturing.compareAndSet(false, true)) {
                 lastCaptureTimestampMs = currentTimeMs

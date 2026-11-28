@@ -34,8 +34,20 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.pixelguard.applock.AppLockApplication
 import android.app.Activity
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import com.pixelguard.applock.R
+import com.pixelguard.applock.domain.model.RateLimitState
+import com.pixelguard.applock.domain.usecase.SessionManager
 import com.pixelguard.applock.service.overlay.LockOverlayScreen
 import com.pixelguard.applock.ui.logs.IntruderLogsScreen
 import com.pixelguard.applock.ui.navigation.Destinations
@@ -132,9 +144,9 @@ class MainActivity : FragmentActivity() {
         )
 
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Unlock Pixel Guard")
-            .setSubtitle("Confirm your fingerprint or Face Unlock to access settings")
-            .setNegativeButtonText("Use PIN")
+            .setTitle(getString(R.string.lock_biometric_title_self))
+            .setSubtitle(getString(R.string.lock_biometric_subtitle_settings))
+            .setNegativeButtonText(getString(R.string.lock_biometric_use_pin))
             .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
             .build()
 
@@ -155,39 +167,56 @@ fun AppLockRoot(
     val navController = rememberNavController()
     val permissionStatus by viewModel.permissionStatus.collectAsState()
     val isPinConfigured by viewModel.hasPinSet.collectAsState()
-    var gateState by remember { mutableStateOf<AppGateState>(AppGateState.Loading) }
-    var lastStopTimestamp by remember { mutableStateOf(0L) }
+    val dataStoreError by viewModel.dataStoreError.collectAsState()
+    val gateState by viewModel.gateState.collectAsState()
+    val lockoutVersion by SessionManager.lockoutVersion.collectAsState()
     val selfLockThresholdMs = 30_000L
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
 
     val prefs by viewModel.preferences.collectAsState()
     val context = LocalContext.current
-    val isNight = com.pixelguard.applock.domain.usecase.SessionManager.isNightLockdownActive(
+    val isNight = SessionManager.isNightLockdownActive(
         prefs.isScheduleEnabled,
         prefs.scheduleStartHour,
         prefs.scheduleEndHour
     )
     val isNightPinOnly = isNight && prefs.isNightLockdownPinOnly
-    val isLockedOut = com.pixelguard.applock.domain.usecase.SessionManager.isLockedOut(context.packageName)
+    val isLockedOut = remember(lockoutVersion, context.packageName) {
+        SessionManager.isLockedOut(context.packageName)
+    }
     val allowBio = prefs.isBiometricsEnabled && !isNightPinOnly && !isLockedOut
 
-    DisposableEffect(lifecycleOwner, isPinConfigured, allowBio) {
+    DisposableEffect(lifecycleOwner, isPinConfigured, dataStoreError, allowBio) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
-                lastStopTimestamp = android.os.SystemClock.elapsedRealtime()
+                val activity = context as? Activity
+                if (activity?.isChangingConfigurations != true) {
+                    viewModel.lastBackgroundStopTimestamp = android.os.SystemClock.elapsedRealtime()
+                }
             } else if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                if (isPinConfigured == true) {
-                    val elapsed = if (lastStopTimestamp > 0L) {
-                        android.os.SystemClock.elapsedRealtime() - lastStopTimestamp
+                if (dataStoreError == null && isPinConfigured == true) {
+                    val lastStop = viewModel.lastBackgroundStopTimestamp
+                    val elapsed = if (lastStop > 0L) {
+                        android.os.SystemClock.elapsedRealtime() - lastStop
                     } else {
                         0L
                     }
-                    if (lastStopTimestamp > 0L && elapsed > selfLockThresholdMs) {
-                        gateState = AppGateState.Locked(allowBio, com.pixelguard.applock.domain.usecase.SessionManager.getRemainingLockoutSeconds(context.packageName))
+                    if (lastStop > 0L && elapsed > selfLockThresholdMs) {
+                        viewModel.updateGateState(
+                            AppGateState.Locked(
+                                allowBio,
+                                SessionManager.getRemainingLockoutSeconds(context.packageName)
+                            )
+                        )
                     }
-                    if (gateState is AppGateState.Locked && allowBio) {
+                    if (viewModel.gateState.value is AppGateState.Locked && allowBio && !SessionManager.isLockedOut(context.packageName)) {
                         onPromptBiometric(
-                            { gateState = AppGateState.Authenticated },
+                            {
+                                if (!SessionManager.isLockedOut(context.packageName)) {
+                                    viewModel.resetSelfFailedAttempts()
+                                    viewModel.updateGateState(AppGateState.Authenticated)
+                                }
+                            },
                             { /* user cancelled, stays on PIN screen */ }
                         )
                     }
@@ -200,13 +229,22 @@ fun AppLockRoot(
         }
     }
 
-    LaunchedEffect(isPinConfigured, allowBio) {
+    LaunchedEffect(isPinConfigured, dataStoreError, allowBio) {
+        if (dataStoreError != null) {
+            viewModel.updateGateState(AppGateState.Error(dataStoreError!!))
+            return@LaunchedEffect
+        }
         when (isPinConfigured) {
-            null -> gateState = AppGateState.Loading
-            false -> gateState = AppGateState.FirstTimeOnboarding
+            null -> viewModel.updateGateState(AppGateState.Loading)
+            false -> viewModel.updateGateState(AppGateState.FirstTimeOnboarding)
             true -> {
                 if (gateState !is AppGateState.Authenticated) {
-                    gateState = AppGateState.Locked(allowBio, com.pixelguard.applock.domain.usecase.SessionManager.getRemainingLockoutSeconds(context.packageName))
+                    viewModel.updateGateState(
+                        AppGateState.Locked(
+                            allowBio,
+                            SessionManager.getRemainingLockoutSeconds(context.packageName)
+                        )
+                    )
                 }
             }
         }
@@ -243,12 +281,39 @@ fun AppLockRoot(
                     modifier = Modifier.size(56.dp)
                 )
             }
+        } else if (gateState is AppGateState.Error) {
+            val errorMessage = (gateState as AppGateState.Error).message
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = stringResource(R.string.gate_error_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = errorMessage,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(24.dp))
+                Button(onClick = { viewModel.retryDataStoreLoad() }) {
+                    Text(text = stringResource(R.string.gate_error_retry))
+                }
+            }
         } else if (gateState is AppGateState.Locked) {
             val scope = rememberCoroutineScope()
             var verificationState by remember { mutableStateOf(com.pixelguard.applock.service.overlay.LockVerificationState.Idle) }
             LockOverlayScreen(
                 targetPackage = context.packageName,
-                targetAppName = "Pixel Guard",
+                targetAppName = stringResource(R.string.app_name),
                 targetIcon = null,
                 targetIconBitmap = null,
                 verificationState = verificationState,
@@ -256,15 +321,20 @@ fun AppLockRoot(
                 isBiometricEnabled = allowBio,
                 isHapticsEnabled = prefs.isHapticsEnabled,
                 isAnimationsEnabled = prefs.isAnimationsEnabled,
-                lockoutSecondsProvider = { com.pixelguard.applock.domain.usecase.SessionManager.getRemainingLockoutSeconds(context.packageName) },
-                attemptsUntilLockoutProvider = { com.pixelguard.applock.domain.usecase.SessionManager.getAttemptsUntilLockout(context.packageName) },
+                lockoutSecondsProvider = { SessionManager.getRemainingLockoutSeconds(context.packageName) },
+                lockoutTotalSecondsProvider = {
+                    (SessionManager.getRateLimitState(context.packageName) as? RateLimitState.LockedOut)?.totalPenaltySeconds ?: 0
+                },
+                attemptsUntilLockoutProvider = { SessionManager.getAttemptsUntilLockout(context.packageName) },
                 onUnlockSuccess = {
-                    if (allowBio) {
+                    if (allowBio && !SessionManager.isLockedOut(context.packageName)) {
                         onPromptBiometric(
                             {
-                                hapticManager.unlockSuccess(prefs.isHapticsEnabled)
-                                viewModel.resetSelfFailedAttempts()
-                                gateState = AppGateState.Authenticated
+                                if (!SessionManager.isLockedOut(context.packageName)) {
+                                    hapticManager.unlockSuccess(prefs.isHapticsEnabled)
+                                    viewModel.resetSelfFailedAttempts()
+                                    viewModel.updateGateState(AppGateState.Authenticated)
+                                }
                             },
                             { /* user cancelled, stays on PIN screen */ }
                         )
@@ -277,7 +347,7 @@ fun AppLockRoot(
                         if (isCorrect) {
                             verificationState = com.pixelguard.applock.service.overlay.LockVerificationState.Success
                             hapticManager.unlockSuccess(prefs.isHapticsEnabled)
-                            gateState = AppGateState.Authenticated
+                            viewModel.updateGateState(AppGateState.Authenticated)
                         } else {
                             verificationState = com.pixelguard.applock.service.overlay.LockVerificationState.Failed
                             hapticManager.authFailed(prefs.isHapticsEnabled)

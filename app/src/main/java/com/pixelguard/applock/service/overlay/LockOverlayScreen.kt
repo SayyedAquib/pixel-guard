@@ -128,12 +128,14 @@ fun LockOverlayScreen(
     isDynamicThemingEnabled: Boolean = true,
     isScramblePinEnabled: Boolean = false,
     lockoutSecondsProvider: () -> Int = { 0 },
+    lockoutTotalSecondsProvider: () -> Int = { 0 },
     attemptsUntilLockoutProvider: () -> Int = { 5 },
     onUnlockSuccess: () -> Unit,
     onPinSubmitted: (String) -> Unit,
     onExitToHome: () -> Unit
 ) {
-    var showDecoy by remember { mutableStateOf(isDecoyEnabled) }
+    var decoyDismissed by remember { mutableStateOf(false) }
+    val showDecoy = isDecoyEnabled && !decoyDismissed
     var pinInput by remember { mutableStateOf("") }
     var scrambleKey by remember { mutableStateOf(0) }
     var currentLockout by remember { mutableStateOf(lockoutSecondsProvider()) }
@@ -296,7 +298,7 @@ fun LockOverlayScreen(
                         .pointerInput(Unit) {
                             detectTapGestures(
                                 onLongPress = {
-                                    showDecoy = false // Secret unlock gesture: Long press dialog
+                                    decoyDismissed = true // Secret unlock gesture: Long press dialog
                                 }
                             )
                         },
@@ -324,7 +326,7 @@ fun LockOverlayScreen(
                         Spacer(modifier = Modifier.height(16.dp))
 
                         Text(
-                            text = "An unexpected error occurred while running $targetAppName. The system has stopped this application to protect data.",
+                            text = stringResource(R.string.lock_decoy_body, targetAppName),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -436,7 +438,7 @@ fun LockOverlayScreen(
                             if (isUnlocked) {
                                 Icon(
                                     painter = PixelGuardIcons.Outlined.Check,
-                                    contentDescription = "Unlocked",
+                                    contentDescription = stringResource(R.string.lock_unlocked_cd),
                                     tint = successColor,
                                     modifier = Modifier.size(38.dp)
                                 )
@@ -528,7 +530,15 @@ fun LockOverlayScreen(
                                 )
                             }
                             Spacer(modifier = Modifier.height(8.dp))
-                            val maxPenalty = remember(currentLockout) { if (currentLockout > 30) 60f else 30f }
+                            val reportedTotal = lockoutTotalSecondsProvider()
+                            val maxPenalty = remember(reportedTotal, currentLockout > 0) {
+                                when {
+                                    reportedTotal > 0 -> reportedTotal.toFloat()
+                                    currentLockout > 60 -> 300f
+                                    currentLockout > 30 -> 60f
+                                    else -> 30f
+                                }
+                            }
                             val progress = (currentLockout.toFloat() / maxPenalty).coerceIn(0f, 1f)
                             LinearWavyProgressIndicator(
                                 progress = { progress },
@@ -705,7 +715,7 @@ fun LockOverlayScreen(
                                             if (isBiometricEnabled) {
                                                 Icon(
                                                     painter = PixelGuardIcons.Outlined.Fingerprint,
-                                                    contentDescription = "Pixel Biometrics",
+                                                    contentDescription = stringResource(R.string.lock_biometrics_cd),
                                                     tint = brandColor,
                                                     modifier = Modifier.size(36.dp)
                                                 )

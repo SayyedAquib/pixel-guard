@@ -118,4 +118,18 @@ class SilentCameraCaptureTest {
         assertThat(selected.width).isEqualTo(1280)
         assertThat(selected.height).isEqualTo(720)
     }
+
+    @Test
+    fun computeJpegOrientation_handlesFrontAndRearAcrossDisplayRotations() {
+        val front = android.hardware.camera2.CameraCharacteristics.LENS_FACING_FRONT
+        val rear = android.hardware.camera2.CameraCharacteristics.LENS_FACING_BACK
+
+        assertThat(SilentCameraCapture.computeJpegOrientation(270, front, 0)).isEqualTo(270)
+        assertThat(SilentCameraCapture.computeJpegOrientation(270, front, 90)).isEqualTo(0)
+        assertThat(SilentCameraCapture.computeJpegOrientation(270, front, 270)).isEqualTo(180)
+
+        assertThat(SilentCameraCapture.computeJpegOrientation(90, rear, 0)).isEqualTo(90)
+        assertThat(SilentCameraCapture.computeJpegOrientation(90, rear, 90)).isEqualTo(0)
+        assertThat(SilentCameraCapture.computeJpegOrientation(90, rear, 270)).isEqualTo(180)
+    }
 }

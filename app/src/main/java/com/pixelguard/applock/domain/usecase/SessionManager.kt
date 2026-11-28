@@ -2,6 +2,9 @@ package com.pixelguard.applock.domain.usecase
 
 import com.pixelguard.applock.domain.model.AppSessionState
 import com.pixelguard.applock.domain.model.RateLimitState
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 import java.util.Calendar
 import java.util.concurrent.ConcurrentHashMap
@@ -13,6 +16,14 @@ object SessionManager {
 
     // Maps packageName -> exit timestamp (in milliseconds) when the user switched away
     private val exitTimestamps = ConcurrentHashMap<String, Long>()
+
+    // Reactive counter bumped whenever rate-limit or lockout state changes
+    private val _lockoutVersion = MutableStateFlow(0L)
+    val lockoutVersion: StateFlow<Long> = _lockoutVersion.asStateFlow()
+
+    private fun notifyLockoutStateChanged() {
+        _lockoutVersion.value = _lockoutVersion.value + 1L
+    }
 
     // Special lock frequency value: stays unlocked while the screen remains ON
     const val GRACE_UNTIL_SCREEN_OFF = -2
@@ -198,7 +209,7 @@ object SessionManager {
         unlockedSessions[packageName] = nowTime
         exitTimestamps.remove(packageName)
         currentForegroundPackage = packageName
-        resetFailedAttempts(packageName)
+        resetPackageAttempts(packageName)
     }
 
     fun markAppResumed(packageName: String) {
@@ -240,18 +251,28 @@ object SessionManager {
                 packageName.endsWith(".launcher3")
     }
 
-    fun onAppSwitched(newPackageName: String, effectiveGraceSeconds: Int) {
+    fun onAppSwitched(newPackageName: String, effectiveGraceSeconds: Int = 0) {
         if (currentForegroundPackage != newPackageName) {
-            currentForegroundPackage?.let { prevPkg ->
-                if (unlockedSessions.containsKey(prevPkg)) {
-                    val nowTime = now()
-                    val inTransition = isRecentlyUnlocked(prevPkg, 3000L) && isTransientLauncher(newPackageName)
-                    if (!inTransition) {
-                        exitTimestamps[prevPkg] = nowTime
-                    }
+            recordForegroundExitIfChanged(newPackageName)
+            currentForegroundPackage = newPackageName
+        }
+    }
+
+    /**
+     * Records an exit timestamp for the previous foreground package when switching to [nextPackageName],
+     * clearing [currentForegroundPackage] so it never remains stale when entering a locked app.
+     */
+    fun recordForegroundExitIfChanged(nextPackageName: String) {
+        val prevPkg = currentForegroundPackage
+        if (prevPkg != null && prevPkg != nextPackageName) {
+            if (unlockedSessions.containsKey(prevPkg)) {
+                val nowTime = now()
+                val inTransition = isRecentlyUnlocked(prevPkg, 3000L) && isTransientLauncher(nextPackageName)
+                if (!inTransition) {
+                    exitTimestamps[prevPkg] = nowTime
                 }
             }
-            currentForegroundPackage = newPackageName
+            currentForegroundPackage = null
         }
     }
 
@@ -307,12 +328,14 @@ object SessionManager {
                 300_000L
             }
             lockoutTimestamps[GLOBAL_PACKAGE] = now() + effectiveDuration
+            notifyLockoutStateChanged()
         } else {
             // Lockout has expired naturally or was never active (wallClockExpiryMs <= currentWallTime)
             lockoutTimestamps.remove(GLOBAL_PACKAGE)
             if (durationRemainingMs > 0L || wallClockExpiryMs > 0L) {
                 onLockoutChanged?.invoke(attempts, 0L, 0L)
             }
+            notifyLockoutStateChanged()
         }
     }
 
@@ -344,6 +367,7 @@ object SessionManager {
         } else {
             onLockoutChanged?.invoke(globalCount, 0L, 0L)
         }
+        notifyLockoutStateChanged()
         return globalCount
     }
 
@@ -381,6 +405,7 @@ object SessionManager {
             lockoutTimestamps.remove(GLOBAL_PACKAGE)
             lockoutTimestamps.remove(packageName)
             onLockoutChanged?.invoke(effectiveAttempts, 0L, 0L)
+            notifyLockoutStateChanged()
         }
 
         return if (effectiveAttempts > 0) {
@@ -397,12 +422,44 @@ object SessionManager {
 
     fun getAttemptsUntilLockout(packageName: String): Int = getRateLimitState(packageName).attemptsUntilLockout
 
-    fun resetFailedAttempts(packageName: String) {
-        failedAttempts.remove(packageName)
-        failedAttempts.remove(GLOBAL_PACKAGE)
+    /**
+     * Resets failed attempts for [packageName] without wiping an active global lockout or
+     * unrelated packages' failed attempts.
+     */
+    fun resetPackageAttempts(packageName: String) {
+        val removedPkgAttempts = failedAttempts.remove(packageName) ?: 0
         lockoutTimestamps.remove(packageName)
+
+        val globalUntil = lockoutTimestamps[GLOBAL_PACKAGE] ?: 0L
+        val isGlobalLockedOut = globalUntil > now()
+        if (!isGlobalLockedOut && removedPkgAttempts > 0) {
+            val currentGlobal = failedAttempts[GLOBAL_PACKAGE] ?: 0
+            val updatedGlobal = (currentGlobal - removedPkgAttempts).coerceAtLeast(0)
+            if (updatedGlobal == 0) {
+                failedAttempts.remove(GLOBAL_PACKAGE)
+                onLockoutChanged?.invoke(0, 0L, 0L)
+            } else {
+                failedAttempts[GLOBAL_PACKAGE] = updatedGlobal
+                onLockoutChanged?.invoke(updatedGlobal, 0L, 0L)
+            }
+        }
+        notifyLockoutStateChanged()
+    }
+
+    /**
+     * Clears global rate-limiting counters and lockouts (used on recovery reset or full re-auth).
+     */
+    fun resetGlobalAttempts() {
+        failedAttempts.remove(GLOBAL_PACKAGE)
         lockoutTimestamps.remove(GLOBAL_PACKAGE)
         onLockoutChanged?.invoke(0, 0L, 0L)
+        notifyLockoutStateChanged()
+    }
+
+    fun resetFailedAttempts(packageName: String) {
+        failedAttempts.remove(packageName)
+        lockoutTimestamps.remove(packageName)
+        resetGlobalAttempts()
     }
 
     internal fun resetAllLockoutsForTest() {
@@ -410,11 +467,13 @@ object SessionManager {
         lockoutTimestamps.clear()
         resetTimeProviderForTest()
         onLockoutChanged?.invoke(0, 0L, 0L)
+        notifyLockoutStateChanged()
     }
 
     internal fun setLockoutForTest(packageName: String, durationMs: Long) {
         val lockoutUntil = now() + durationMs
         lockoutTimestamps[packageName] = lockoutUntil
         lockoutTimestamps[GLOBAL_PACKAGE] = lockoutUntil
+        notifyLockoutStateChanged()
     }
 }

@@ -407,4 +407,29 @@ class SessionManagerTest {
         assertFalse("Past naturally expired lockout must not lock out", SessionManager.isLockedOut(testPackage))
         assertEquals(0, SessionManager.getRemainingLockoutSeconds(testPackage))
     }
+
+    @Test
+    fun resetPackageAttempts_whenFourFailuresInAAndSuccessInB_preservesGlobalCounter() {
+        repeat(4) { SessionManager.incrementFailedAttempts(testPackage) }
+        assertEquals(4, SessionManager.getFailedAttempts(testPackage))
+        assertEquals(4, SessionManager.getGlobalFailedAttempts())
+
+        SessionManager.resetPackageAttempts(otherPackage)
+
+        assertEquals(4, SessionManager.getFailedAttempts(testPackage))
+        assertEquals(4, SessionManager.getGlobalFailedAttempts())
+    }
+
+    @Test
+    fun resetPackageAttempts_duringActiveGlobalLockout_doesNotClearGlobalLockout() {
+        repeat(5) { SessionManager.incrementFailedAttempts(testPackage) }
+        assertTrue(SessionManager.isLockedOut(testPackage))
+        assertTrue(SessionManager.isLockedOut(otherPackage))
+
+        SessionManager.resetPackageAttempts(testPackage)
+
+        assertTrue(SessionManager.isLockedOut(testPackage))
+        assertTrue(SessionManager.isLockedOut(otherPackage))
+        assertEquals(5, SessionManager.getGlobalFailedAttempts())
+    }
 }

@@ -299,4 +299,54 @@ class LockOverlayScreenUiTest {
         composeTestRule.onNodeWithText("Locked out. Try again in 0s").assertDoesNotExist()
         composeTestRule.onNodeWithText("Locked out. Try again in 30s").assertDoesNotExist()
     }
+
+    @Test
+    fun decoyCrash_whenPreferenceLoadsAfterInitialComposition_activatesDecoyDialog() {
+        val isDecoyState = androidx.compose.runtime.mutableStateOf(false)
+        composeTestRule.setContent {
+            PixelAppLockTheme {
+                LockOverlayScreen(
+                    targetPackage = "com.pixelguard.bank",
+                    targetAppName = "Pixel Bank",
+                    targetIcon = null,
+                    isDecoyEnabled = isDecoyState.value,
+                    isBiometricEnabled = false,
+                    onUnlockSuccess = {},
+                    onPinSubmitted = {},
+                    onExitToHome = {}
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Pixel Bank keeps stopping").assertDoesNotExist()
+
+        composeTestRule.runOnIdle {
+            isDecoyState.value = true
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("Pixel Bank keeps stopping").assertIsDisplayed()
+    }
+
+    @Test
+    fun extendedLockout_300s_rendersCountdownBanner() {
+        composeTestRule.setContent {
+            PixelAppLockTheme {
+                LockOverlayScreen(
+                    targetPackage = "com.pixelguard.bank",
+                    targetAppName = "Pixel Bank",
+                    targetIcon = null,
+                    isDecoyEnabled = false,
+                    isBiometricEnabled = false,
+                    lockoutSecondsProvider = { 300 },
+                    lockoutTotalSecondsProvider = { 300 },
+                    onUnlockSuccess = {},
+                    onPinSubmitted = {},
+                    onExitToHome = {}
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Locked out. Try again in 300s").assertIsDisplayed()
+    }
 }

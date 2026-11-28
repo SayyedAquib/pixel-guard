@@ -393,9 +393,13 @@ fun OnboardingScreen(
                             } else if (newPin != confirmPin) {
                                 pinError = pinMismatchMessage
                             } else {
-                                viewModel.setMasterPin(newPin) { recoveryCode ->
-                                    generatedRecoveryCode = recoveryCode
-                                }
+                                viewModel.setMasterPin(
+                                    pin = newPin,
+                                    onError = { err -> pinError = err },
+                                    onComplete = { recoveryCode ->
+                                        generatedRecoveryCode = recoveryCode
+                                    }
+                                )
                             }
                         }
 
@@ -494,102 +498,12 @@ fun OnboardingScreen(
         }
     }
 
-    if (generatedRecoveryCode != null) {
-        val recoveryCode = generatedRecoveryCode!!
-        val clipboard = LocalClipboard.current
-        val scope = rememberCoroutineScope()
-        var isCopied by remember { mutableStateOf(false) }
-
-        AlertDialog(
-            onDismissRequest = { /* Require explicit confirmation button */ },
-            icon = {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(PixelExpressiveShapes.recoveryGemShape())
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = PixelGuardIcons.Filled.Key,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-            },
-            title = {
-                Text(
-                    text = stringResource(R.string.onboarding_recovery_title),
-                    style = MaterialTheme.typography.titleLargeEmphasized,
-                    textAlign = TextAlign.Center
-                )
-            },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = stringResource(R.string.onboarding_recovery_desc),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                    ) {
-                        Text(
-                            text = recoveryCode,
-                            style = MaterialTheme.typography.titleMediumEmphasized.copy(
-                                fontFamily = FontFamily.Monospace,
-                                letterSpacing = 1.5.sp
-                            ),
-                            color = MaterialTheme.colorScheme.primary,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(vertical = 14.dp, horizontal = 8.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    val copiedMessage = stringResource(R.string.common_copied)
-                    OutlinedButton(
-                        onClick = {
-                            scope.launch {
-                                clipboard.setClipEntry(
-                                    ClipEntry(ClipData.newPlainText("Recovery Key", recoveryCode))
-                                )
-                            }
-                            isCopied = true
-                            Toast.makeText(context, copiedMessage, Toast.LENGTH_SHORT).show()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shapes = ButtonDefaults.shapes()
-                    ) {
-                        Icon(
-                            painter = if (isCopied) PixelGuardIcons.Outlined.Check else PixelGuardIcons.Outlined.Info,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(text = if (isCopied) stringResource(R.string.common_copied) else stringResource(R.string.onboarding_btn_copy_recovery))
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        generatedRecoveryCode = null
-                        onComplete()
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    shapes = ButtonDefaults.shapes()
-                ) {
-                    Text(text = stringResource(R.string.onboarding_btn_confirm_recovery), style = MaterialTheme.typography.labelLargeEmphasized)
-                }
+    generatedRecoveryCode?.let { recoveryCode ->
+        com.pixelguard.applock.ui.common.RecoveryKeyConfirmationDialog(
+            recoveryCode = recoveryCode,
+            onConfirmed = {
+                generatedRecoveryCode = null
+                onComplete()
             }
         )
     }

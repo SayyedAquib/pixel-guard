@@ -27,8 +27,11 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import com.pixelguard.applock.AppLockApplication
 import com.pixelguard.applock.BuildConfig
+import com.pixelguard.applock.R
 import com.pixelguard.applock.data.model.IntruderRecord
+import com.pixelguard.applock.data.model.LockPreferences
 import com.pixelguard.applock.data.model.isPinOnly
+import com.pixelguard.applock.domain.model.RateLimitState
 import com.pixelguard.applock.domain.usecase.SessionManager
 import com.pixelguard.applock.service.camera.SilentCameraCapture
 import com.pixelguard.applock.service.overlay.LockOverlayScreen
@@ -44,8 +47,21 @@ class LockActivity : FragmentActivity() {
     private var targetPackage: String = ""
     private var appName: String = ""
     private var hasCapturedSelfieThisSession: Boolean = false
+    private var hasUnlockedThisSession: Boolean = false
     private var isBiometricPromptActive: Boolean = false
     private var activeBiometricPrompt: BiometricPrompt? = null
+
+    private fun canUseBiometrics(prefs: LockPreferences): Boolean {
+        val isNight = SessionManager.isNightLockdownActive(
+            prefs.isScheduleEnabled,
+            prefs.scheduleStartHour,
+            prefs.scheduleEndHour
+        )
+        return prefs.isBiometricsEnabled &&
+            !(isNight && prefs.isNightLockdownPinOnly) &&
+            !prefs.isPinOnly(targetPackage) &&
+            !SessionManager.isLockedOut(targetPackage)
+    }
 
     @SuppressLint("MissingPermission")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -120,13 +136,11 @@ class LockActivity : FragmentActivity() {
 
         setContent {
             val prefs by repository.preferences.collectAsState(initial = com.pixelguard.applock.data.model.LockPreferences())
+            val lockoutVersion by SessionManager.lockoutVersion.collectAsState()
             var verificationState by remember { mutableStateOf(LockVerificationState.Idle) }
-            val isNight = SessionManager.isNightLockdownActive(
-                prefs.isScheduleEnabled,
-                prefs.scheduleStartHour,
-                prefs.scheduleEndHour
-            )
-            val allowBiometrics = prefs.isBiometricsEnabled && !(isNight && prefs.isNightLockdownPinOnly) && !prefs.isPinOnly(targetPackage)
+            val allowBiometrics = remember(prefs, targetPackage, lockoutVersion) {
+                canUseBiometrics(prefs)
+            }
             val systemAnimationsEnabled = try {
                 android.provider.Settings.Global.getFloat(
                     contentResolver,
@@ -149,7 +163,7 @@ class LockActivity : FragmentActivity() {
                 ) {
                     LockOverlayScreen(
                         targetPackage = targetPackage,
-                        targetAppName = if (isPauseAuthRequest) "Pause Protection" else appName,
+                        targetAppName = if (isPauseAuthRequest) getString(R.string.lock_pause_protection_title) else appName,
                         targetIcon = appIcon,
                         targetIconBitmap = appIconBitmap,
                         verificationState = verificationState,
@@ -160,9 +174,12 @@ class LockActivity : FragmentActivity() {
                         isDynamicThemingEnabled = prefs.isDynamicAppThemingEnabled,
                         isScramblePinEnabled = prefs.isScramblePinEnabled,
                         lockoutSecondsProvider = { SessionManager.getRemainingLockoutSeconds(targetPackage) },
+                        lockoutTotalSecondsProvider = {
+                            (SessionManager.getRateLimitState(targetPackage) as? RateLimitState.LockedOut)?.totalPenaltySeconds ?: 0
+                        },
                         attemptsUntilLockoutProvider = { SessionManager.getAttemptsUntilLockout(targetPackage) },
                         onUnlockSuccess = {
-                            if (allowBiometrics && !SessionManager.isLockedOut(targetPackage)) {
+                            if (canUseBiometrics(prefs)) {
                                 showBiometricPrompt()
                             }
                         },
@@ -210,22 +227,19 @@ class LockActivity : FragmentActivity() {
             }
         }
 
-        // Automatically trigger Pixel 9 BiometricPrompt on launch unless disabled or Night PIN-Only active
+        // Automatically trigger Pixel 9 BiometricPrompt on launch unless disabled, locked out, or Night PIN-Only active
         lifecycleScope.launch {
             val prefs = repository.preferences.first()
-            val isNight = SessionManager.isNightLockdownActive(
-                prefs.isScheduleEnabled,
-                prefs.scheduleStartHour,
-                prefs.scheduleEndHour
-            )
-            val allowBiometrics = prefs.isBiometricsEnabled && !(isNight && prefs.isNightLockdownPinOnly) && !prefs.isPinOnly(targetPackage)
-            if (allowBiometrics && !SessionManager.isLockedOut(targetPackage)) {
+            if (canUseBiometrics(prefs)) {
                 showBiometricPrompt()
             }
         }
     }
 
     private fun showBiometricPrompt() {
+        if (SessionManager.isLockedOut(targetPackage)) {
+            return
+        }
         val biometricManager = BiometricManager.from(this)
         val canAuth = biometricManager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)
         if (canAuth != BiometricManager.BIOMETRIC_SUCCESS) {
@@ -243,7 +257,10 @@ class LockActivity : FragmentActivity() {
                     super.onAuthenticationSucceeded(result)
                     isBiometricPromptActive = false
                     activeBiometricPrompt = null
-                    SessionManager.resetFailedAttempts(targetPackage)
+                    if (SessionManager.isLockedOut(targetPackage)) {
+                        return
+                    }
+                    SessionManager.resetPackageAttempts(targetPackage)
                     lifecycleScope.launch {
                         val prefs = AppLockApplication.instance.repository.preferences.first()
                         hapticManager.unlockSuccess(prefs.isHapticsEnabled)
@@ -283,9 +300,9 @@ class LockActivity : FragmentActivity() {
         activeBiometricPrompt = biometricPrompt
 
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Unlock $appName")
-            .setSubtitle("Confirm fingerprint or Face Unlock to continue")
-            .setNegativeButtonText("Use PIN")
+            .setTitle(getString(R.string.lock_biometric_title_app, appName))
+            .setSubtitle(getString(R.string.lock_subtitle_biometric))
+            .setNegativeButtonText(getString(R.string.lock_biometric_use_pin))
             .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
             .build()
 
@@ -311,7 +328,8 @@ class LockActivity : FragmentActivity() {
     }
 
     private fun unlockAndFinish() {
-        SessionManager.resetFailedAttempts(targetPackage)
+        hasUnlockedThisSession = true
+        SessionManager.resetPackageAttempts(targetPackage)
         if (intent.action == ACTION_PAUSE_REQUEST) {
             val minutes = intent.getIntExtra(EXTRA_PAUSE_MINUTES, 15)
             SessionManager.pauseProtection(minutes)
@@ -326,10 +344,19 @@ class LockActivity : FragmentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.action == ACTION_PAUSE_REQUEST) {
+            targetPackage = "com.pixelguard.applock"
+            activeTargetPackage = targetPackage
+            hasUnlockedThisSession = false
+            setIntent(intent)
+            recreate()
+            return
+        }
         val newPackage = intent.getStringExtra(EXTRA_TARGET_PACKAGE)
         if (newPackage != null && newPackage != targetPackage) {
             targetPackage = newPackage
             activeTargetPackage = newPackage
+            hasUnlockedThisSession = false
             setIntent(intent)
             recreate()
         }
@@ -349,7 +376,7 @@ class LockActivity : FragmentActivity() {
         // If an interrupting activity (phone call, system dialog) finishes and LockActivity resumes,
         // ensure target app remains locked unless an explicit successful unlock occurred.
         if (!isFinishing && targetPackage.isNotEmpty() && intent.action != ACTION_PAUSE_REQUEST) {
-            if (!SessionManager.isRecentlyUnlocked(targetPackage, 3000L)) {
+            if (!hasUnlockedThisSession) {
                 SessionManager.lockPackage(targetPackage)
             }
         }
@@ -377,12 +404,15 @@ class LockActivity : FragmentActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        // If user leaves lock screen (e.g. swipes to Home/Recents), immediately wipe temporary session
-        // unless the app was just successfully unlocked
+        if (hasUnlockedThisSession) {
+            finish()
+            applyZeroTransition()
+            return
+        }
+        // If user leaves lock screen before authenticating (e.g. swipes to Home/Recents),
+        // immediately wipe temporary session and redirect to Home.
         if (targetPackage.isNotEmpty() && intent.action != ACTION_PAUSE_REQUEST) {
-            if (!SessionManager.isRecentlyUnlocked(targetPackage, 3000L)) {
-                SessionManager.lockPackage(targetPackage)
-            }
+            SessionManager.lockPackage(targetPackage)
         }
         // PG-SEC-05 Defense: Redirect to Home instead of popping the activity stack onto the locked app
         goToHomeAndFinish()

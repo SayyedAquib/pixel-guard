@@ -2087,3 +2087,37 @@ Apply intentional subtraction across all 5 user-facing Compose surfaces while pr
 ### Consequences
 - **Cleaner Visual Hierarchy**: Screens rely on primary headings, spacing, and real interactive controls rather than decorative eyebrows or repeated prose.
 - **Zero Functionality Loss & Full Verification**: All **208** unit & Robolectric UI tests across **17** suites pass (`0` failures, `0` skipped), `lintDebug` passes cleanly (`0` errors, `0` warnings), and `assembleRelease` produces signed `app-release.apk` (**5.71 MB** / `5,990,680` bytes). Deployed (`adb install -r -d`) and launched (`MainActivity` PID `28443`) on connected Pixel 9 (`53201VDAQ00067`).
+
+---
+
+## ADR 069: End-to-End Security, Lifecycle, Concurrency & UX Hardening
+### Date
+2026-11-28
+### Status
+Accepted
+### Context
+A comprehensive codebase audit across service, domain, repository, DataStore, and Compose UI layers uncovered P0–P3 defects affecting lock integrity, brute-force lockout enforcement, DataStore resilience, preference concurrency, notification masking, camera capture, and lifecycle state retention.
+
+### Decision
+1. **Cache Readiness & Foreground Exit Tracking (`AppLockForegroundService`, `SessionManager`)**:
+   - Split `isCachesReady` into `isLockedPackagesReady` and `isPreferencesReady` so cold starts without a snapshot never fail open on partial flow emissions.
+   - Added `SessionManager.recordForegroundExitIfChanged()` before target lock evaluation so switching from an unlocked app into a locked app immediately ends the previous app's `ActiveForeground` state.
+   - Added adaptive steady-state polling (`200ms` active / `350ms` steady) and suppressed redundant `Dispatchers.Main` dispatches and identical `StateFlow` emissions.
+2. **Global vs. Package Rate Limiting & Reactive Biometric Gating (`SessionManager`, `LockActivity`, `MainActivity`)**:
+   - Split `SessionManager.resetPackageAttempts()` from `resetGlobalAttempts()`: successful unlocks clear only the target package's attempts (and never clear an active global lockout).
+   - Exposed `SessionManager.lockoutVersion` so `LockActivity` and `MainActivity` re-evaluate biometric availability reactively, and re-verified `!SessionManager.isLockedOut(...)` inside every biometric `onAuthenticationSucceeded` callback.
+   - Added `hasUnlockedThisSession` in `LockActivity` to replace brittle `3000L` wall-clock checks in `onResume()`/`onUserLeaveHint()`, and added `ACTION_PAUSE_REQUEST` support in `onNewIntent()`.
+3. **DataStore Resilience, Atomic Writes & Gate Error Recovery (`PreferencesDataStore`, `AppLockRepositoryImpl`, `MainViewModel`, `AppGateState`)**:
+   - Guarded `LockType.valueOf(...)` against corrupt values, added `.catch` handlers on `preferences`/`lockedPackages`/`hasPinSetFlow` in `MainViewModel`, and added `AppGateState.Error` with retry UI instead of silently defaulting protection flags or bypassing onboarding.
+   - Added atomic `PreferencesDataStore.updatePreferences(transform)` inside `dataStore.edit { ... }` and routed ViewModel/repository mutations through it.
+   - Fixed `MainViewModel.setAppGracePeriod()` so `GRACE_UNTIL_SCREEN_OFF` (`-2`) persists while `-1` removes the override.
+   - Moved all intruder record read/write/delete operations onto `Dispatchers.IO` guarded by `intruderMutex`.
+   - Removed the dead `isForegroundServiceEnabled` field with contradictory defaults.
+4. **Recovery Key Rotation, Diagnostics, Notifications & Camera (`SettingsScreen`, `OnboardingScreen`, `NotificationShieldService`, `SilentCameraCapture`, `AndroidManifest.xml`)**:
+   - Extracted [`RecoveryKeyConfirmationDialog`](file:///a:/Development/pixel-guard/app/src/main/java/com/pixelguard/applock/ui/common/RecoveryKeyDialog.kt) so changing the Master PIN in `SettingsScreen` forces the user to view and confirm the newly rotated recovery key; surfaced `setMasterPin` validation errors cleanly.
+   - Verified `POST_NOTIFICATIONS` alongside listener access in `SystemPermissionChecker`; tracked self-cancellations with `pg_masked_<pkg>` tag isolation in `NotificationShieldService` so `onNotificationRemoved` never deletes Pixel Guard's own placeholder.
+   - Fixed `LockOverlayScreen` reactive `decoyDismissed` state and `lockoutTotalSecondsProvider` for 60s/300s lockouts; kept `gateState` and `lastBackgroundStopTimestamp` in `MainViewModel` across configuration changes.
+   - Declared `HIDE_OVERLAY_WINDOWS` in `AndroidManifest.xml` so `window.setHideOverlayWindows(true)` succeeds on Android 12+; fixed `exportEncryptedDiagnostics` shield reporting and recovery key validation; switched `SilentCameraCapture` to `SystemClock.elapsedRealtime()` cooldowns and `computeJpegOrientation(...)`.
+
+### Consequences
+- **220 / 220** unit & Robolectric UI tests pass across **18** suites (`0` failures, `0` skipped), `lintDebug` exits `0`, and `assembleRelease` produces signed `app-release.apk` (**5.72 MB** / `5,995,656` bytes).

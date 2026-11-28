@@ -26,6 +26,9 @@ interface AppLockRepository {
     suspend fun unlockPackages(packages: List<String>)
     suspend fun unlockAllApps()
     suspend fun updatePreferences(preferences: LockPreferences)
+    suspend fun updatePreferences(transform: (LockPreferences) -> LockPreferences) {
+        // Default fallback for fakes/implementations that override only snapshot writes
+    }
     suspend fun hasPinSet(): Boolean
     suspend fun setPin(newPin: String): String
     suspend fun verifyPinResult(inputPin: String, packageName: String? = null): VerifyPinResult

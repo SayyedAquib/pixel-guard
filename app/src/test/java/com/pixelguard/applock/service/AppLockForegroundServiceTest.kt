@@ -184,5 +184,30 @@ class AppLockForegroundServiceTest {
         val shadowService = shadowOf(service)
         assertThat(shadowService.nextStartedActivity).isNull()
     }
+
+    @Test
+    fun coldStart_onlyPreferencesReady_remainsFailClosed() {
+        service.setCachesReadyForTest(false)
+        service.setCachedPreferencesForTest(LockPreferences())
+
+        val triggered = service.processForegroundPackage("com.unknown.app")
+        assertThat(triggered).isTrue()
+        val shadowService = shadowOf(service)
+        assertThat(shadowService.nextStartedActivity).isNotNull()
+    }
+
+    @Test
+    fun processForegroundPackage_switchingFromUnlockedAppToLockedApp_exitsPreviousApp() {
+        SessionManager.markAppUnlocked(instagramPackage)
+        assertThat(SessionManager.currentForegroundPackage).isEqualTo(instagramPackage)
+
+        val triggered = service.processForegroundPackage(bankPackage)
+        assertThat(triggered).isTrue()
+        assertThat(SessionManager.currentForegroundPackage).isNull()
+        assertThat(SessionManager.isTemporarilyUnlocked(instagramPackage, 0))
+            .isTrue() // Within 15s quick-switch buffer, but no longer ActiveForeground
+        val state = SessionManager.getSessionState(instagramPackage, 0)
+        assertThat(state).isNotInstanceOf(com.pixelguard.applock.domain.model.AppSessionState.ActiveForeground::class.java)
+    }
 }
 

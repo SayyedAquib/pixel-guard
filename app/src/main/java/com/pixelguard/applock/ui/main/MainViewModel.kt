@@ -19,11 +19,14 @@ import com.pixelguard.applock.data.model.getAppTags
 import com.pixelguard.applock.data.model.getOverriddenCategory
 import com.pixelguard.applock.data.model.isCustomized
 import com.pixelguard.applock.data.repository.AppLockRepository
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -31,7 +34,9 @@ data class PermissionStatus(
     val hasOverlayPermission: Boolean = false,
     val hasUsagePermission: Boolean = false,
     val hasAccessibilityPermission: Boolean = false,
-    val hasNotificationPermission: Boolean = false
+    val hasNotificationPermission: Boolean = false,
+    val hasNotificationListenerPermission: Boolean = false,
+    val hasPostNotificationsPermission: Boolean = true
 ) {
     val isAllGranted: Boolean
         get() = hasUsagePermission && hasOverlayPermission
@@ -48,10 +53,47 @@ class MainViewModel @JvmOverloads constructor(
 ) : ViewModel() {
 
     private val _installedApps = MutableStateFlow<List<AppItem>>(emptyList())
-    val preferences: StateFlow<LockPreferences> = repository.preferences
+    private val _dataStoreError = MutableStateFlow<String?>(null)
+    val dataStoreError: StateFlow<String?> = _dataStoreError.asStateFlow()
+
+    private val _dataStoreRetryTrigger = MutableStateFlow(0)
+
+    private val _gateState = MutableStateFlow<AppGateState>(AppGateState.Loading)
+    val gateState: StateFlow<AppGateState> = _gateState.asStateFlow()
+
+    var lastBackgroundStopTimestamp: Long = 0L
+
+    fun updateGateState(state: AppGateState) {
+        _gateState.value = state
+    }
+
+    fun retryDataStoreLoad() {
+        _dataStoreError.value = null
+        _gateState.value = AppGateState.Loading
+        _dataStoreRetryTrigger.value += 1
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val preferences: StateFlow<LockPreferences> = _dataStoreRetryTrigger
+        .flatMapLatest {
+            repository.preferences.catch { e ->
+                _dataStoreError.value = e.message ?: "Unable to read encrypted preferences."
+                emit(LockPreferences())
+            }
+        }
         .stateIn(viewModelScope, SharingStarted.Eagerly, LockPreferences())
 
-    val allApps: StateFlow<List<AppItem>> = combine(_installedApps, repository.lockedPackages, preferences) { apps, locked, prefs ->
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val allApps: StateFlow<List<AppItem>> = combine(
+        _installedApps,
+        _dataStoreRetryTrigger.flatMapLatest {
+            repository.lockedPackages.catch { e ->
+                _dataStoreError.value = e.message ?: "Unable to read locked apps list."
+                emit(emptySet())
+            }
+        },
+        preferences
+    ) { apps, locked, prefs ->
         apps.map { app ->
             val overriddenCategory = prefs.getOverriddenCategory(app.packageName)
             val tags = prefs.getAppTags(app.packageName)
@@ -88,7 +130,15 @@ class MainViewModel @JvmOverloads constructor(
     val intruderRecords: StateFlow<List<IntruderRecord>> = repository.intruderRecords
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    val hasPinSet: StateFlow<Boolean?> = repository.hasPinSetFlow
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val hasPinSet: StateFlow<Boolean?> = _dataStoreRetryTrigger
+        .flatMapLatest {
+            repository.hasPinSetFlow
+                .catch { e ->
+                    _dataStoreError.value = e.message ?: "Unable to verify passcode configuration."
+                    emit(true) // Fail closed instead of bypassing onboarding
+                }
+        }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private data class AppFilterCriteria(
@@ -178,7 +228,7 @@ class MainViewModel @JvmOverloads constructor(
 
     fun setSortOrder(order: AppSortOrder) {
         viewModelScope.launch {
-            repository.updatePreferences(preferences.value.copy(appSortOrder = order))
+            repository.updatePreferences { it.copy(appSortOrder = order) }
         }
     }
 
@@ -229,10 +279,20 @@ class MainViewModel @JvmOverloads constructor(
         }
     }
 
-    fun setMasterPin(pin: String, onComplete: (String) -> Unit = { _ -> }) {
+    fun setMasterPin(
+        pin: String,
+        onError: (String) -> Unit = {},
+        onComplete: (String) -> Unit = { _ -> }
+    ) {
         viewModelScope.launch {
-            val recoveryCode = repository.setPin(pin)
-            onComplete(recoveryCode)
+            try {
+                val recoveryCode = repository.setPin(pin)
+                onComplete(recoveryCode)
+            } catch (e: IllegalArgumentException) {
+                onError(e.message ?: "Invalid passcode")
+            } catch (e: Exception) {
+                onError(e.message ?: "Failed to save passcode")
+            }
         }
     }
 
@@ -280,13 +340,20 @@ class MainViewModel @JvmOverloads constructor(
         }
     }
 
-    fun exportDiagnostics(recoveryKey: String, onResult: (java.io.File) -> Unit) {
+    fun exportDiagnostics(
+        recoveryKey: String,
+        onError: (String) -> Unit = {},
+        onResult: (java.io.File) -> Unit
+    ) {
         viewModelScope.launch {
-            val file = repository.exportEncryptedDiagnostics(recoveryKey)
-            onResult(file)
+            try {
+                val file = repository.exportEncryptedDiagnostics(recoveryKey)
+                onResult(file)
+            } catch (e: Exception) {
+                onError(e.message ?: "Failed to export diagnostics")
+            }
         }
     }
-
 
     fun updatePreferences(newPrefs: LockPreferences) {
         viewModelScope.launch {
@@ -294,65 +361,74 @@ class MainViewModel @JvmOverloads constructor(
         }
     }
 
+    fun updatePreference(transform: (LockPreferences) -> LockPreferences) {
+        viewModelScope.launch {
+            repository.updatePreferences(transform)
+        }
+    }
+
     fun setAppGracePeriod(packageName: String, seconds: Int) {
         viewModelScope.launch {
-            val currentPrefs = preferences.value
-            val json = try {
-                org.json.JSONObject(currentPrefs.appGracePeriodsJson)
-            } catch (_: Exception) {
-                org.json.JSONObject()
+            repository.updatePreferences { currentPrefs ->
+                val json = try {
+                    org.json.JSONObject(currentPrefs.appGracePeriodsJson)
+                } catch (_: Exception) {
+                    org.json.JSONObject()
+                }
+                if (seconds == -1) {
+                    json.remove(packageName)
+                } else {
+                    json.put(packageName, seconds)
+                }
+                currentPrefs.copy(appGracePeriodsJson = json.toString())
             }
-            if (seconds < 0) {
-                json.remove(packageName)
-            } else {
-                json.put(packageName, seconds)
-            }
-            repository.updatePreferences(currentPrefs.copy(appGracePeriodsJson = json.toString()))
         }
     }
 
     fun togglePinOnly(packageName: String, requirePinOnly: Boolean) {
         viewModelScope.launch {
-            val currentPrefs = preferences.value
-            val set = mutableSetOf<String>()
-            try {
-                val array = org.json.JSONArray(currentPrefs.pinOnlyPackagesJson)
-                for (i in 0 until array.length()) {
-                    val pkg = array.optString(i)
-                    if (pkg.isNotBlank()) set.add(pkg)
-                }
-            } catch (_: Exception) {}
+            repository.updatePreferences { currentPrefs ->
+                val set = mutableSetOf<String>()
+                try {
+                    val array = org.json.JSONArray(currentPrefs.pinOnlyPackagesJson)
+                    for (i in 0 until array.length()) {
+                        val pkg = array.optString(i)
+                        if (pkg.isNotBlank()) set.add(pkg)
+                    }
+                } catch (_: Exception) {}
 
-            if (requirePinOnly) {
-                set.add(packageName)
-            } else {
-                set.remove(packageName)
+                if (requirePinOnly) {
+                    set.add(packageName)
+                } else {
+                    set.remove(packageName)
+                }
+                val newArray = org.json.JSONArray(set.toList())
+                currentPrefs.copy(pinOnlyPackagesJson = newArray.toString())
             }
-            val newArray = org.json.JSONArray(set.toList())
-            repository.updatePreferences(currentPrefs.copy(pinOnlyPackagesJson = newArray.toString()))
         }
     }
 
     fun toggleNotificationMasking(packageName: String, isMasked: Boolean) {
         viewModelScope.launch {
-            val currentPrefs = preferences.value
-            val exemptSet = mutableSetOf<String>()
-            try {
-                val array = org.json.JSONArray(currentPrefs.notificationExemptPackagesJson)
-                for (i in 0 until array.length()) {
-                    val pkg = array.optString(i)
-                    if (pkg.isNotBlank()) exemptSet.add(pkg)
-                }
-            } catch (_: Exception) {}
+            repository.updatePreferences { currentPrefs ->
+                val exemptSet = mutableSetOf<String>()
+                try {
+                    val array = org.json.JSONArray(currentPrefs.notificationExemptPackagesJson)
+                    for (i in 0 until array.length()) {
+                        val pkg = array.optString(i)
+                        if (pkg.isNotBlank()) exemptSet.add(pkg)
+                    }
+                } catch (_: Exception) {}
 
-            // Opt-out architecture: notificationExemptPackagesJson contains packages that should NOT be masked
-            if (isMasked) {
-                exemptSet.remove(packageName)
-            } else {
-                exemptSet.add(packageName)
+                // Opt-out architecture: notificationExemptPackagesJson contains packages that should NOT be masked
+                if (isMasked) {
+                    exemptSet.remove(packageName)
+                } else {
+                    exemptSet.add(packageName)
+                }
+                val newArray = org.json.JSONArray(exemptSet.toList())
+                currentPrefs.copy(notificationExemptPackagesJson = newArray.toString())
             }
-            val newArray = org.json.JSONArray(exemptSet.toList())
-            repository.updatePreferences(currentPrefs.copy(notificationExemptPackagesJson = newArray.toString()))
         }
     }
 
@@ -428,7 +504,7 @@ class MainViewModel @JvmOverloads constructor(
     }
 
     fun resetSelfFailedAttempts() {
-        com.pixelguard.applock.domain.usecase.SessionManager.resetFailedAttempts(AppLockApplication.instance.packageName)
+        com.pixelguard.applock.domain.usecase.SessionManager.resetPackageAttempts(AppLockApplication.instance.packageName)
     }
 
     fun isWeakPin(pin: String): Boolean {

@@ -132,8 +132,19 @@
     <string name="lock_attempts_warning">%1$d attempts remaining before %2$ds lockout</string>
     <string name="lock_exit_home">Exit to Home</string>
     <string name="lock_decoy_keeps_stopping">%1$s keeps stopping</string>
+    <string name="lock_decoy_body">An unexpected error occurred while running %1$s. The system has stopped this application to protect data.</string>
     <string name="lock_decoy_close_app">Close app</string>
     <string name="lock_decoy_send_feedback">Send feedback</string>
+    <string name="lock_unlocked_cd">Unlocked</string>
+    <string name="lock_biometrics_cd">Pixel Biometrics</string>
+    <string name="lock_pause_protection_title">Pause Protection</string>
+    <string name="lock_biometric_title_app">Unlock %1$s</string>
+    <string name="lock_biometric_title_self">Unlock Pixel Guard</string>
+    <string name="lock_biometric_subtitle_settings">Confirm your fingerprint or Face Unlock to access settings</string>
+    <string name="lock_biometric_use_pin">Use PIN</string>
+    <string name="gate_error_title">Unable to Load Security State</string>
+    <string name="gate_error_retry">Retry</string>
+    <string name="settings_recovery_rotated_desc">Your passcode has been updated and a new 16-character recovery key was generated. Your previous recovery key is no longer valid—save this new key in a safe place.</string>
 
     <!-- =================================================================== -->
     <!-- 7. Intruder Logs Screen                                             -->

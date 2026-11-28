@@ -66,6 +66,10 @@ class FakeAppLockRepository(
         _preferences.value = preferences
     }
 
+    override suspend fun updatePreferences(transform: (LockPreferences) -> LockPreferences) {
+        _preferences.value = transform(_preferences.value)
+    }
+
     override suspend fun hasPinSet(): Boolean {
         return _hasPinSetFlow.value
     }

@@ -353,6 +353,14 @@ class MainViewModelTest {
             val json = JSONObject(updated.appGracePeriodsJson)
             assertThat(json.getInt("com.pixelguard.bank")).isEqualTo(30)
 
+            // Set GRACE_UNTIL_SCREEN_OFF (-2) and ensure it persists rather than being removed
+            viewModel.setAppGracePeriod("com.pixelguard.bank", com.pixelguard.applock.domain.usecase.SessionManager.GRACE_UNTIL_SCREEN_OFF)
+            advanceUntilIdle()
+            val screenOffPrefs = awaitItem()
+            val jsonScreenOff = JSONObject(screenOffPrefs.appGracePeriodsJson)
+            assertThat(jsonScreenOff.getInt("com.pixelguard.bank"))
+                .isEqualTo(com.pixelguard.applock.domain.usecase.SessionManager.GRACE_UNTIL_SCREEN_OFF)
+
             // Remove grace period (-1)
             viewModel.setAppGracePeriod("com.pixelguard.bank", -1)
             advanceUntilIdle()
@@ -543,5 +551,37 @@ class MainViewModelTest {
         assertThat(exportedFile).isNotNull()
         assertThat(exportedFile?.name).endsWith(".pgdiag")
         assertThat(exportedFile?.readText()).isEqualTo("fake_encrypted_payload")
+    }
+
+    @Test
+    fun setMasterPin_whenRepositoryThrows_invokesOnErrorWithoutCrashing() = runTest {
+        val throwingRepo = object : com.pixelguard.applock.data.repository.AppLockRepository by fakeRepository {
+            override suspend fun setPin(newPin: String): String {
+                throw IllegalArgumentException("Weak or invalid PIN")
+            }
+        }
+        val vm = MainViewModel(throwingRepo)
+        var capturedError: String? = null
+        vm.setMasterPin("123456", onError = { capturedError = it })
+        advanceUntilIdle()
+
+        assertThat(capturedError).isEqualTo("Weak or invalid PIN")
+    }
+
+    @Test
+    fun dataStoreFlowFailure_setsDataStoreErrorAndFailsClosed() = runTest {
+        val failingRepo = object : com.pixelguard.applock.data.repository.AppLockRepository by fakeRepository {
+            override val preferences: kotlinx.coroutines.flow.Flow<LockPreferences> = kotlinx.coroutines.flow.flow {
+                throw java.io.IOException("Corrupted DataStore")
+            }
+            override val hasPinSetFlow: kotlinx.coroutines.flow.Flow<Boolean> = kotlinx.coroutines.flow.flow {
+                throw java.io.IOException("Corrupted PIN DataStore")
+            }
+        }
+        val vm = MainViewModel(failingRepo)
+        advanceUntilIdle()
+
+        assertThat(vm.dataStoreError.value).isNotNull()
+        assertThat(vm.hasPinSet.value).isTrue()
     }
 }

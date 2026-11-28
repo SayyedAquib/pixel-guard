@@ -16,7 +16,7 @@ Pixel Guard enforces a pragmatic, high-assurance testing strategy. Because it is
   - `io.mockk:mockk:1.13.13`: Kotlin-first mocking for Android platform components and context services.
 - **Device Hardware Testing**: Android Debug Bridge (ADB) via PowerShell on Google Pixel 9 (Android 17, 120Hz display).
 
-## Test Suite Structure (208 Total Tests across 17 Suites, 100% Passing)
+## Test Suite Structure (220 Total Tests across 18 Suites, 100% Passing)
 
 ### 1. Presentation & Compose UI Tests (63 tests)
 All UI tests run via Compose UI Rule + Robolectric on the JVM with exact Pixel 9 display metrics:
@@ -39,17 +39,17 @@ All UI tests run via Compose UI Rule + Robolectric on the JVM with exact Pixel 9
   - AppSecurityProfileSheet bottom sheet opening when app row is clicked.
   - AppSecurityProfileSheetContent selects grace period duration (e.g. 30 seconds).
   - AppSecurityProfileSheetContent displays Category & Tags section, interactive category selector capsule, and custom tags.
-- **`LockOverlayScreenUiTest`** (11 tests):
+- **`LockOverlayScreenUiTest`** (13 tests):
   - Target application name, icon, and "Secured by Pixel Guard" shield badge.
   - 6-digit PIN keypad input and automatic submission on 6th digit (`MASTER_PIN_LENGTH = 6`).
   - Backspace button semantics and digit removal prior to submission.
   - Pre-lockout warning banner ("2 attempts remaining before 30s lockout").
   - Lockout countdown banner and disabled keypad state.
   - "Exit to Home" callback invocation.
-  - Decoy crash dialog mode ("Pixel Bank keeps stopping"), "Send feedback", and "Close app" dismissal.
+  - Decoy crash dialog mode ("Pixel Bank keeps stopping"), late preference emission activation, "Send feedback", and "Close app" dismissal.
   - Biometric fingerprint icon button click triggering `onUnlockSuccess`.
   - Scrambled PIN keypad mode rendering all 10 digits (0-9) and re-scrambling per attempt.
-  - Lockout banner isolation verifying `Verifying` / `Success` states never show lockout warnings when `currentLockout == 0`.
+  - Lockout banner isolation verifying `Verifying` / `Success` states never show lockout warnings when `currentLockout == 0`, plus 300s extended lockout `lockoutTotalSecondsProvider` rendering.
 - **`OnboardingScreenUiTest`** (10 tests):
   - Initial permission cards with "Required" and "Optional" badges.
   - Step 2 Master Passcode card appearance once required permissions are granted.
@@ -85,8 +85,8 @@ All UI tests run via Compose UI Rule + Robolectric on the JVM with exact Pixel 9
   - Mathematical relative luminance contrast ratio verification on alerts and buttons.
   - Legible rendering checks across `MainScreen`, `SettingsScreen`, and `OnboardingScreen` in both light and dark modes under `MaterialExpressiveTheme`.
 
-### 2. Unit, Domain, Repository & Service Tests (145 tests)
-Unit and service tests validate cryptography (`CryptoManagerTest`: 25), diagnostics (`DiagnosticExporterTest`: 3), preferences (`LockPreferencesTest`: 13), repository (`AppLockRepositoryTest`: 9), explicit state machines (`StateMachineTest`: 15), session/rate-limit math (`SessionManagerTest`: 29), foreground detection (`AppLockForegroundServiceTest`: 11; `AppUsageDetectorTest`: 5), boot recovery (`BootReceiverTest`: 4), camera cooldown (`SilentCameraCaptureTest`: 9), and ViewModel UDF (`MainViewModelTest`: 22):
+### 2. Unit, Domain, Repository & Service Tests (155 tests)
+Unit and service tests validate cryptography (`CryptoManagerTest`: 25), diagnostics (`DiagnosticExporterTest`: 3), preferences (`LockPreferencesTest`: 12), repository (`AppLockRepositoryTest`: 11), explicit state machines (`StateMachineTest`: 15), session/rate-limit math (`SessionManagerTest`: 31), foreground detection (`AppLockForegroundServiceTest`: 13; `AppUsageDetectorTest`: 5), notification shielding (`NotificationShieldServiceTest`: 1), boot recovery (`BootReceiverTest`: 4), camera cooldown/orientation (`SilentCameraCaptureTest`: 10), and ViewModel UDF (`MainViewModelTest`: 25):
 - **`CryptoManagerTest`** (25 tests):
   - PBKDF2/SHA-256 (200k iterations) hashing and constant-time verification.
   - Strict `Locale.ROOT` byte-array-to-hex and hex-to-byte-array transformations (H-2).
@@ -207,7 +207,7 @@ To maintain an instant developer feedback loop, Pixel Guard provides two testing
 | Command | Profile | Scope | Typical Test Time |
 | :--- | :--- | :--- | :--- |
 | `.\gradlew.bat testFast` | **Fast Unit Mode** | Runs pure unit, domain, repository, service, and ViewModel tests (116 tests). Automatically excludes heavyweight Compose UI tests. | **~15s** (parallelized) |
-| `.\gradlew.bat testDebugUnitTest` | **Full Assurance Suite** | Runs all **208** unit and Robolectric Compose UI tests across **17** suites (screens, services, crypto providers, state machines, and dual themes). | **~2m** (parallelized) |
+| `.\gradlew.bat testDebugUnitTest` | **Full Assurance Suite** | Runs all **220** unit and Robolectric Compose UI tests across **18** suites (screens, services, crypto providers, state machines, and dual themes). | **~2m** (parallelized) |
 | `.\gradlew.bat lintDebug` | **Static & Compose Lint** | Runs Android & Jetpack Compose `1.13.0` lint verification (must finish with 0 errors). | **~1m 50s** |
 | `.\gradlew.bat testDebugUnitTest --tests "ClassName"` | **Targeted Class** | Runs a single test class (e.g. `SessionManagerTest`, `CryptoManagerTest`). | **<3s** |
 
