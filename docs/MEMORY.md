@@ -1,7 +1,7 @@
 # Project Memory
 
 ## Current Status
-- **App Status**: Fully functional on **Compose Material 3 `1.5.0`** (`composeBom = "2026.11.01"`, `AGP 9.5.3`, `Kotlin 2.3.20`, `Gradle 9.6.0`, `compileSdk 37.1`) with minimalist interface subtraction (ADR 068), security/lifecycle hardening (ADR 069), switchable 3×3 Pattern Lock (ADR 070), and streamlined credential UX without Master Recovery Key popups (ADR 071), passing **236/236** tests across **19** suites, passing `lintDebug` (`0` errors), and signed release APK deployed (`app-release.apk`, `5.76 MB` / `6,036,580` bytes).
+- **App Status**: Fully functional on **Compose Material 3 `1.5.0`** (`composeBom = "2026.11.01"`, `AGP 9.5.3`, `Kotlin 2.3.20`, `Gradle 9.6.0`, `compileSdk 37.1`) with minimalist interface subtraction (ADR 068), security/lifecycle hardening (ADR 069), switchable 3×3 Pattern Lock (ADR 070), Master Recovery Key removal (ADR 071), and `BIOMETRIC_STRONG` Forgot Passcode / Pattern recovery (ADR 072), passing **246/246** tests across **19** suites, passing `lintDebug` (`0` errors, `92 warnings and 13 hints`), and signed release APK deployed (`app-release.apk`, `5.78 MB` / `6,056,008` bytes).
 - **Display Status**: Native Pixel 9 LTPO Actua Smooth Display enabled (dynamic 1Hz–120Hz VRR pacing, saving battery when static and boosting to 120Hz during touch/scroll).
 - **Battery & Thermal Footprint**: Ultra-low CPU wakeups (`UsageStatsManager` adaptive 200ms active / 350ms steady-state polling on `Dispatchers.Default`, Main-thread dispatch only on package transition or active interception, screen-off monitoring suspension, Camera ISP 10s monotonic cooldown).
 - **Biometric Status**: Zero-tap Pixel 9 ultrasonic fingerprint / Face Unlock prompts automatically on locked app open with custom 6-digit Passcode (`LockType.PIN`) or 3×3 Pattern (`LockType.PATTERN`) fallback.
@@ -536,9 +536,13 @@
         - **Removal Across Stack**: Deleted `RecoveryKeyDialog.kt` and `OnboardingStep.ConfirmRecoveryCode`; removed recovery key generation/normalization from `CryptoManager`, `verifyRecoveryCode`/`resetWithRecoveryCode` from `AppLockRepository`, and recovery hash/salt writes from `PreferencesDataStore` (`saveCredential` actively clears any legacy recovery keys).
         - **UI & Diagnostics**: Removed recovery key confirmation modals from `OnboardingScreen` and `SettingsScreen` (replacing Settings update dialog with crisp `Toast` confirmation), and migrated `DiagnosticExporter` + Export Diagnostic Audit dialog to a user-chosen export passphrase (min 6 characters).
         - **Verification & Deployment**: **236 / 236** tests passing across **19** suites (`0` failures, `0` skipped), `lintDebug` passed with **0 errors**, signed release APK compiled (`app-release.apk`, **5.76 MB** / `6,036,580` bytes), installed (`adb install -r -d`), and launched `MainActivity` on connected Pixel 9 via ADB.
+    23. **Hardware Biometric Forgot Passcode / Pattern Reset Flow (ADR 072)**:
+        - **Guardrail Policy & ViewModel Flow**: Added `SessionManager.canUseBiometricReset(...)` (requiring biometrics enabled + strong hardware enrolled + Night PIN-only inactive + not locked out) and `MainViewModel.completeSelfBiometricReset()` / `consumePendingCredentialReset()` / `recordSelfBiometricFailure()` built via vertical TDD slices.
+        - **Self-Lock & Settings Reset UI**: Added conditional `"Forgot Passcode?"` / `"Forgot Pattern?"` footer trigger to `LockOverlayScreen` (wired on Pixel Guard's self-lock screen in `MainActivity` only), Step 1 `"Verify with Fingerprint / Face"` fallback and pre-verified `"Switch to Passcode/Pattern instead"` toggle inside `ChangeCredentialSheetContent`, and auto-opening Settings reset sheet handling in `SettingsScreen`. Separated `BiometricPrompt` cancellation (`suppressResumeBiometricOnce`) from unrecognized attempts (`SessionManager` rate-limiting + intruder capture).
+        - **Verification & Deployment**: Expanded suite to **246 / 246** passing tests across **19** suites (`0` failures, `0` skipped), `lintDebug` passed with **0 errors** (`92 warnings and 13 hints`), signed release APK compiled (`app-release.apk`, **5.78 MB** / `6,056,008` bytes), installed (`adb install -r -d`), and launched (`MainActivity`, PID `19022`) on Pixel 9 (`53201VDAQ00067`).
 
 ## Next Steps
-- Smoke-test Pattern Lock onboarding, Settings method switching, and stealth mode on device.
+- Smoke-test Forgot Passcode / Pattern biometric recovery on Pixel 9 across Self-Lock Screen and Settings (both PIN and Pattern).
 
 ## Things to Be Careful About
 - Never run Gradle without setting `$env:JAVA_HOME` and `$env:ANDROID_HOME`.
@@ -548,9 +552,9 @@
 
 ## Session Handoff
 - Repository state:
-  - Unit & Compose UI Tests: **236** tests passing across **19** test suites (`0` failures, `0` skipped).
-  - Lint: `.\gradlew.bat lintDebug` passes with **0 errors** (exit code **0**).
+  - Unit & Compose UI Tests: **246** tests passing across **19** test suites (`0` failures, `0` skipped).
+  - Lint: `.\gradlew.bat lintDebug` passes with **0 errors** (`92 warnings and 13 hints`, exit code **0**).
   - Instrumented Test Baseline: `KeyStoreInstrumentedTest.kt` in `app/src/androidTest/`.
-  - Production Build: Signed minified release binary compiled via R8 (`app\build\outputs\apk\release\app-release.apk`, **5.76 MB** / `6,036,580` bytes).
+  - Production Build: Signed minified release binary compiled via R8 (`app\build\outputs\apk\release\app-release.apk`, **5.78 MB** / `6,056,008` bytes).
   - Zero cloud leakage, zero hardcoded secrets, zero ephemeral clutter in workspace root.
 

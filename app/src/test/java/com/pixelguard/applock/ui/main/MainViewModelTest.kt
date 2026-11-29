@@ -56,6 +56,7 @@ class MainViewModelTest {
 
     @Before
     fun setUp() {
+        com.pixelguard.applock.domain.usecase.SessionManager.resetAllLockoutsForTest()
         fakeRepository = FakeAppLockRepository(
             initialLockedPackages = setOf("com.pixelguard.bank"),
             initialApps = allSampleApps
@@ -599,5 +600,51 @@ class MainViewModelTest {
         assertThat(viewModel.preferences.value.lockType)
             .isEqualTo(com.pixelguard.applock.data.model.LockType.PATTERN)
         assertThat(viewModel.verifyPin("01478")).isTrue()
+    }
+
+    @Test
+    fun completeSelfBiometricReset_authenticatesClearsAttemptsAndQueuesResetSheet() = runTest {
+        fakeRepository.setCredential(com.pixelguard.applock.data.model.LockType.PATTERN, "01478")
+        advanceUntilIdle()
+        viewModel.updateGateState(AppGateState.Locked(allowBiometrics = true))
+        repeat(3) {
+            com.pixelguard.applock.domain.usecase.SessionManager.incrementFailedAttempts("com.pixelguard.applock")
+        }
+
+        val accepted = viewModel.completeSelfBiometricReset()
+
+        assertThat(accepted).isTrue()
+        assertThat(viewModel.gateState.value).isEqualTo(AppGateState.Authenticated)
+        assertThat(com.pixelguard.applock.domain.usecase.SessionManager.getFailedAttempts("com.pixelguard.applock")).isEqualTo(0)
+        assertThat(viewModel.pendingCredentialReset.value)
+            .isEqualTo(com.pixelguard.applock.data.model.LockType.PATTERN)
+
+        viewModel.consumePendingCredentialReset()
+        assertThat(viewModel.pendingCredentialReset.value).isNull()
+    }
+
+    @Test
+    fun recordSelfBiometricFailure_incrementsAttemptsLocksOutAndSignalsIntruderThreshold() = runTest {
+        fakeRepository.updatePreferences {
+            it.copy(isIntruderSelfieEnabled = true, failedAttemptsThreshold = 3)
+        }
+        advanceUntilIdle()
+
+        var thresholdCalls = 0
+        repeat(2) {
+            viewModel.recordSelfBiometricFailure { thresholdCalls++ }
+        }
+        assertThat(thresholdCalls).isEqualTo(0)
+        assertThat(com.pixelguard.applock.domain.usecase.SessionManager.isLockedOut("com.pixelguard.applock")).isFalse()
+
+        val thirdAttempt = viewModel.recordSelfBiometricFailure { thresholdCalls++ }
+        assertThat(thirdAttempt).isEqualTo(3)
+        assertThat(thresholdCalls).isEqualTo(1)
+
+        repeat(2) {
+            viewModel.recordSelfBiometricFailure { thresholdCalls++ }
+        }
+        assertThat(com.pixelguard.applock.domain.usecase.SessionManager.isLockedOut("com.pixelguard.applock")).isTrue()
+        assertThat(viewModel.completeSelfBiometricReset()).isFalse()
     }
 }

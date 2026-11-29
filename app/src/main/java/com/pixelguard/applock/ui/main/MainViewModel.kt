@@ -62,10 +62,40 @@ class MainViewModel @JvmOverloads constructor(
     private val _gateState = MutableStateFlow<AppGateState>(AppGateState.Loading)
     val gateState: StateFlow<AppGateState> = _gateState.asStateFlow()
 
+    private val _pendingCredentialReset = MutableStateFlow<LockType?>(null)
+    val pendingCredentialReset: StateFlow<LockType?> = _pendingCredentialReset.asStateFlow()
+
     var lastBackgroundStopTimestamp: Long = 0L
 
     fun updateGateState(state: AppGateState) {
         _gateState.value = state
+    }
+
+    private fun resolveSelfPackageName(): String =
+        try {
+            AppLockApplication.instance.packageName
+        } catch (_: Throwable) {
+            "com.pixelguard.applock"
+        }
+
+    /**
+     * Completes a self-gate biometric reset when unlocked via BIOMETRIC_STRONG, clearing
+     * failed attempts, opening the authenticated shell, and queuing the Settings reset sheet.
+     */
+    fun completeSelfBiometricReset(): Boolean {
+        val selfPkg = resolveSelfPackageName()
+        if (com.pixelguard.applock.domain.usecase.SessionManager.isLockedOut(selfPkg)) {
+            return false
+        }
+        com.pixelguard.applock.domain.usecase.SessionManager.resetPackageAttempts(selfPkg)
+        _pendingCredentialReset.value = preferences.value.lockType
+        _gateState.value = AppGateState.Authenticated
+        return true
+    }
+
+    /** Clears the one-shot reset-sheet trigger after Settings handles or dismisses it. */
+    fun consumePendingCredentialReset() {
+        _pendingCredentialReset.value = null
     }
 
     fun retryDataStoreLoad() {
@@ -323,12 +353,51 @@ class MainViewModel @JvmOverloads constructor(
         return repository.verifyPin(pin)
     }
 
+    private fun captureSelfIntruderPhoto() {
+        val appInstance = try {
+            AppLockApplication.instance
+        } catch (_: Throwable) {
+            return
+        }
+        val appPkg = appInstance.packageName
+        val camera = com.pixelguard.applock.service.camera.SilentCameraCapture(appInstance)
+        camera.captureIntruderPhoto { photoFile ->
+            appInstance.applicationScope.launch {
+                val record = IntruderRecord(
+                    id = java.util.UUID.randomUUID().toString(),
+                    timestamp = System.currentTimeMillis(),
+                    targetPackageName = appPkg,
+                    targetAppName = "Pixel Guard Settings",
+                    photoPath = photoFile.absolutePath
+                )
+                repository.addIntruderRecord(record)
+            }
+        }
+    }
+
+    /**
+     * Records an unrecognized biometric verification attempt on Pixel Guard itself through
+     * [SessionManager] and triggers intruder capture once the configured threshold is met.
+     */
+    @JvmOverloads
+    fun recordSelfBiometricFailure(
+        onThresholdReached: () -> Unit = { captureSelfIntruderPhoto() }
+    ): Int {
+        val appPkg = resolveSelfPackageName()
+        val attempts = com.pixelguard.applock.domain.usecase.SessionManager.incrementFailedAttempts(appPkg)
+        val currentPrefs = preferences.value
+        if (currentPrefs.isIntruderSelfieEnabled && attempts >= currentPrefs.failedAttemptsThreshold) {
+            onThresholdReached()
+        }
+        return attempts
+    }
+
     /**
      * PG-SEC-01: Rate-limited PIN verification for administrative actions (e.g. Change Master PIN).
      * Enforces progressive lockouts and triggers intruder photo capture upon exceeding failed threshold.
      */
     suspend fun verifyMasterPinForChange(currentPin: String): Boolean {
-        val appPkg = AppLockApplication.instance.packageName
+        val appPkg = resolveSelfPackageName()
         if (com.pixelguard.applock.domain.usecase.SessionManager.isLockedOut(appPkg)) {
             return false
         }
@@ -339,19 +408,7 @@ class MainViewModel @JvmOverloads constructor(
             val attempts = com.pixelguard.applock.domain.usecase.SessionManager.getFailedAttempts(appPkg)
             val currentPrefs = preferences.value
             if (currentPrefs.isIntruderSelfieEnabled && attempts >= currentPrefs.failedAttemptsThreshold) {
-                val camera = com.pixelguard.applock.service.camera.SilentCameraCapture(AppLockApplication.instance)
-                camera.captureIntruderPhoto { photoFile ->
-                    AppLockApplication.instance.applicationScope.launch {
-                        val record = IntruderRecord(
-                            id = java.util.UUID.randomUUID().toString(),
-                            timestamp = System.currentTimeMillis(),
-                            targetPackageName = appPkg,
-                            targetAppName = "Pixel Guard Settings",
-                            photoPath = photoFile.absolutePath
-                        )
-                        repository.addIntruderRecord(record)
-                    }
-                }
+                captureSelfIntruderPhoto()
             }
             return false
         }

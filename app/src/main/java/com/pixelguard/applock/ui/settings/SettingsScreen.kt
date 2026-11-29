@@ -60,6 +60,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalToggleButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -89,6 +90,7 @@ import androidx.compose.material3.nonInteractiveScrollbar
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -118,9 +120,13 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
     viewModel: MainViewModel,
     onNavigateBack: () -> Unit,
-    onNavigateToIntruders: () -> Unit = {}
+    onNavigateToIntruders: () -> Unit = {},
+    isBiometricHardwareAvailable: Boolean = true,
+    onPromptBiometricForReset: ((onSuccess: () -> Unit, onError: (String) -> Unit) -> Unit)? = null
 ) {
     val prefs by viewModel.preferences.collectAsState()
+    val pendingCredentialReset by viewModel.pendingCredentialReset.collectAsState()
+    val lockoutVersion by com.pixelguard.applock.domain.usecase.SessionManager.lockoutVersion.collectAsState()
     val context = LocalContext.current
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -129,6 +135,26 @@ fun SettingsScreen(
     }
     var showUnlockMethodSheet by remember { mutableStateOf(false) }
     var changeCredentialTargetType by remember { mutableStateOf<LockType?>(null) }
+    var isResetPreVerified by remember { mutableStateOf(false) }
+    val canUseBiometricsNow = remember(prefs, lockoutVersion, isBiometricHardwareAvailable, context.packageName) {
+        com.pixelguard.applock.domain.usecase.SessionManager.canUseBiometricReset(
+            isBiometricsEnabled = prefs.isBiometricsEnabled,
+            isHardwareEnrolled = isBiometricHardwareAvailable,
+            isScheduleEnabled = prefs.isScheduleEnabled,
+            scheduleStartHour = prefs.scheduleStartHour,
+            scheduleEndHour = prefs.scheduleEndHour,
+            isNightLockdownPinOnly = prefs.isNightLockdownPinOnly,
+            isLockedOut = com.pixelguard.applock.domain.usecase.SessionManager.isLockedOut(context.packageName)
+        )
+    }
+
+    LaunchedEffect(pendingCredentialReset) {
+        val resetType = pendingCredentialReset ?: return@LaunchedEffect
+        showUnlockMethodSheet = false
+        isResetPreVerified = true
+        changeCredentialTargetType = resetType
+        viewModel.consumePendingCredentialReset()
+    }
     var showGracePeriodSheet by remember { mutableStateOf(false) }
     var showScheduleSheet by remember { mutableStateOf(false) }
     var showQuickTilePauseSheet by remember { mutableStateOf(false) }
@@ -357,7 +383,10 @@ fun SettingsScreen(
                         else R.string.settings_change_pin_desc
                     ),
                     iconRes = PixelGuardIcons.Drawables.KeyFilled,
-                    onClick = { changeCredentialTargetType = prefs.lockType }
+                    onClick = {
+                        isResetPreVerified = false
+                        changeCredentialTargetType = prefs.lockType
+                    }
                 )
 
                 HorizontalDivider(
@@ -719,6 +748,7 @@ fun SettingsScreen(
             onDismissRequest = {
                 showUnlockMethodSheet = false
                 changeCredentialTargetType = null
+                isResetPreVerified = false
             },
             sheetState = sheetState,
             shape = MaterialTheme.shapes.extraLarge,
@@ -732,31 +762,38 @@ fun SettingsScreen(
                     targetLockType = activeTargetType,
                     isHapticsEnabled = prefs.isHapticsEnabled,
                     isAnimationsEnabled = prefs.isAnimationsEnabled,
+                    allowBiometricVerification = canUseBiometricsNow && onPromptBiometricForReset != null,
+                    allowSwitchLockType = isResetPreVerified,
+                    onVerifyWithBiometric = onPromptBiometricForReset,
                     onDismiss = {
                         showUnlockMethodSheet = false
                         changeCredentialTargetType = null
+                        isResetPreVerified = false
                     },
-                    onSaveCredential = { newSecret ->
+                    onSaveCredentialWithType = { chosenType, newSecret ->
                         viewModel.setMasterCredential(
-                            lockType = activeTargetType,
+                            lockType = chosenType,
                             secret = newSecret,
                             onError = { message ->
                                 Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                             },
                             onComplete = {
-                                val updatedMsg = if (activeTargetType == LockType.PATTERN) {
+                                val updatedMsg = if (chosenType == LockType.PATTERN) {
                                     "Pattern saved"
                                 } else {
                                     "Passcode saved"
                                 }
                                 showUnlockMethodSheet = false
                                 changeCredentialTargetType = null
+                                isResetPreVerified = false
                                 Toast.makeText(context, updatedMsg, Toast.LENGTH_SHORT).show()
                             }
                         )
                     },
-                    onVerifyCurrentCredential = { secret ->
-                        viewModel.verifyMasterPinForChange(secret)
+                    onVerifyCurrentCredential = if (isResetPreVerified) {
+                        null
+                    } else {
+                        { secret -> viewModel.verifyMasterPinForChange(secret) }
                     }
                 )
             } else {
@@ -765,6 +802,7 @@ fun SettingsScreen(
                     onSelectMethod = { chosenType ->
                         if (chosenType != prefs.lockType) {
                             showUnlockMethodSheet = false
+                            isResetPreVerified = false
                             changeCredentialTargetType = chosenType
                         } else {
                             showUnlockMethodSheet = false
@@ -1065,11 +1103,16 @@ fun ChangeCredentialSheetContent(
     targetLockType: LockType,
     isHapticsEnabled: Boolean = true,
     isAnimationsEnabled: Boolean = true,
+    allowBiometricVerification: Boolean = false,
+    allowSwitchLockType: Boolean = false,
+    onVerifyWithBiometric: ((onSuccess: () -> Unit, onError: (String) -> Unit) -> Unit)? = null,
     onDismiss: () -> Unit,
-    onSaveCredential: (String) -> Unit,
+    onSaveCredential: (String) -> Unit = {},
+    onSaveCredentialWithType: (LockType, String) -> Unit = { _, secret -> onSaveCredential(secret) },
     onVerifyCurrentCredential: (suspend (String) -> Boolean)? = null,
     isWeakPin: (String) -> Boolean = { com.pixelguard.applock.data.local.CryptoManager.isWeakPin(it) }
 ) {
+    var activeTargetType by remember(targetLockType) { mutableStateOf(targetLockType) }
     val currentPinState = rememberTextFieldState()
     val newPinState = rememberTextFieldState()
     val confirmPinState = rememberTextFieldState()
@@ -1103,10 +1146,10 @@ fun ChangeCredentialSheetContent(
     )
 
     val sheetTitle = when {
-        currentLockType != targetLockType -> {
-            if (targetLockType == LockType.PATTERN) "Switch to Pattern" else "Switch to Passcode"
+        currentLockType != activeTargetType -> {
+            if (activeTargetType == LockType.PATTERN) "Switch to Pattern" else "Switch to Passcode"
         }
-        targetLockType == LockType.PATTERN -> stringResource(R.string.settings_change_pattern_title)
+        activeTargetType == LockType.PATTERN -> stringResource(R.string.settings_change_pattern_title)
         else -> stringResource(R.string.settings_change_pin_title)
     }
 
@@ -1114,7 +1157,7 @@ fun ChangeCredentialSheetContent(
         if (currentLockType == LockType.PATTERN) "Draw your current pattern to continue"
         else "Enter current passcode to continue"
     } else {
-        if (targetLockType == LockType.PATTERN) "Draw and confirm a new 3×3 pattern"
+        if (activeTargetType == LockType.PATTERN) "Draw and confirm a new 3×3 pattern"
         else "Enter a new 6-digit passcode"
     }
 
@@ -1219,111 +1262,170 @@ fun ChangeCredentialSheetContent(
                     )
                 }
             }
-        } else if (targetLockType == LockType.PIN) {
-            OutlinedSecureTextField(
-                state = newPinState,
-                label = { Text("New 6-Digit Passcode") },
-                inputTransformation = digitsOnlySixPin,
-                textObfuscationMode = TextObfuscationMode.Hidden,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.NumberPassword,
-                    imeAction = ImeAction.Next
-                ),
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            OutlinedSecureTextField(
-                state = confirmPinState,
-                label = { Text("Confirm Passcode") },
-                inputTransformation = digitsOnlySixPin,
-                textObfuscationMode = TextObfuscationMode.Hidden,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.NumberPassword,
-                    imeAction = ImeAction.Done
-                ),
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth()
-            )
-        } else {
-            val patternDrawMsg = stringResource(R.string.onboarding_pattern_draw)
-            val patternConfirmMsg = stringResource(R.string.onboarding_pattern_confirm)
-            val patternMatchedMsg = stringResource(R.string.onboarding_pattern_matched)
-            val patternMismatchMsg = stringResource(R.string.onboarding_pattern_mismatch)
-            val patternTooShortMsg = stringResource(R.string.onboarding_pattern_too_short)
-
-            val prompt = when {
-                confirmedPattern != null -> patternMatchedMsg
-                firstPattern != null -> patternConfirmMsg
-                else -> patternDrawMsg
-            }
-
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = prompt,
-                    style = MaterialTheme.typography.bodyMediumEmphasized,
-                    color = if (confirmedPattern != null) {
-                        MaterialTheme.semanticColors.success
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                PatternLockGrid(
-                    maxSize = 236.dp,
-                    enabled = confirmedPattern == null,
-                    isHapticsEnabled = isHapticsEnabled,
-                    isAnimationsEnabled = isAnimationsEnabled,
-                    isError = isNewPatternError,
-                    isSuccess = confirmedPattern != null,
-                    resetKey = newPatternResetKey,
-                    gridTestTag = "settings_new_pattern_grid",
-                    onPatternStarted = {
+            if (allowBiometricVerification && onVerifyWithBiometric != null) {
+                FilledTonalButton(
+                    onClick = {
                         error = null
-                        isNewPatternError = false
+                        onVerifyWithBiometric(
+                            {
+                                isCurrentVerified = true
+                                error = null
+                            },
+                            { errMsg ->
+                                error = errMsg
+                            }
+                        )
                     },
-                    onPatternTooShort = {
-                        error = patternTooShortMsg
-                        isNewPatternError = false
-                    },
-                    onPatternCompleted = { drawn ->
-                        if (firstPattern == null) {
-                            firstPattern = drawn
-                            error = null
-                            newPatternResetKey++
-                        } else if (drawn == firstPattern) {
-                            confirmedPattern = drawn
+                    enabled = !isVerifyingCurrent,
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        painter = PixelGuardIcons.Outlined.Fingerprint,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.settings_verify_biometric_cta))
+                }
+            }
+        } else {
+            if (activeTargetType == LockType.PIN) {
+                OutlinedSecureTextField(
+                    state = newPinState,
+                    label = { Text("New 6-Digit Passcode") },
+                    inputTransformation = digitsOnlySixPin,
+                    textObfuscationMode = TextObfuscationMode.Hidden,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.NumberPassword,
+                        imeAction = ImeAction.Next
+                    ),
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedSecureTextField(
+                    state = confirmPinState,
+                    label = { Text("Confirm Passcode") },
+                    inputTransformation = digitsOnlySixPin,
+                    textObfuscationMode = TextObfuscationMode.Hidden,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.NumberPassword,
+                        imeAction = ImeAction.Done
+                    ),
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else {
+                val patternDrawMsg = stringResource(R.string.onboarding_pattern_draw)
+                val patternConfirmMsg = stringResource(R.string.onboarding_pattern_confirm)
+                val patternMatchedMsg = stringResource(R.string.onboarding_pattern_matched)
+                val patternMismatchMsg = stringResource(R.string.onboarding_pattern_mismatch)
+                val patternTooShortMsg = stringResource(R.string.onboarding_pattern_too_short)
+
+                val prompt = when {
+                    confirmedPattern != null -> patternMatchedMsg
+                    firstPattern != null -> patternConfirmMsg
+                    else -> patternDrawMsg
+                }
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = prompt,
+                        style = MaterialTheme.typography.bodyMediumEmphasized,
+                        color = if (confirmedPattern != null) {
+                            MaterialTheme.semanticColors.success
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    PatternLockGrid(
+                        maxSize = 236.dp,
+                        enabled = confirmedPattern == null,
+                        isHapticsEnabled = isHapticsEnabled,
+                        isAnimationsEnabled = isAnimationsEnabled,
+                        isError = isNewPatternError,
+                        isSuccess = confirmedPattern != null,
+                        resetKey = newPatternResetKey,
+                        gridTestTag = "settings_new_pattern_grid",
+                        onPatternStarted = {
                             error = null
                             isNewPatternError = false
-                        } else {
-                            error = patternMismatchMsg
-                            isNewPatternError = true
-                            scope.launch {
-                                kotlinx.coroutines.delay(400L)
-                                isNewPatternError = false
+                        },
+                        onPatternTooShort = {
+                            error = patternTooShortMsg
+                            isNewPatternError = false
+                        },
+                        onPatternCompleted = { drawn ->
+                            if (firstPattern == null) {
+                                firstPattern = drawn
+                                error = null
                                 newPatternResetKey++
+                            } else if (drawn == firstPattern) {
+                                confirmedPattern = drawn
+                                error = null
+                                isNewPatternError = false
+                            } else {
+                                error = patternMismatchMsg
+                                isNewPatternError = true
+                                scope.launch {
+                                    kotlinx.coroutines.delay(400L)
+                                    isNewPatternError = false
+                                    newPatternResetKey++
+                                }
                             }
                         }
+                    )
+                    if (firstPattern != null) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        TextButton(
+                            onClick = {
+                                firstPattern = null
+                                confirmedPattern = null
+                                error = null
+                                isNewPatternError = false
+                                newPatternResetKey++
+                            },
+                            shapes = ButtonDefaults.shapes()
+                        ) {
+                            Text(stringResource(R.string.onboarding_btn_redraw_pattern))
+                        }
                     }
-                )
-                if (firstPattern != null) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    TextButton(
-                        onClick = {
-                            firstPattern = null
-                            confirmedPattern = null
-                            error = null
-                            isNewPatternError = false
-                            newPatternResetKey++
-                        },
-                        shapes = ButtonDefaults.shapes()
-                    ) {
-                        Text(stringResource(R.string.onboarding_btn_redraw_pattern))
-                    }
+                }
+            }
+            if (allowSwitchLockType) {
+                TextButton(
+                    onClick = {
+                        activeTargetType = if (activeTargetType == LockType.PIN) {
+                            LockType.PATTERN
+                        } else {
+                            LockType.PIN
+                        }
+                        newPinState.clearText()
+                        confirmPinState.clearText()
+                        firstPattern = null
+                        confirmedPattern = null
+                        error = null
+                        isNewPatternError = false
+                        newPatternResetKey++
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (activeTargetType == LockType.PATTERN) {
+                                R.string.settings_switch_to_passcode_instead
+                            } else {
+                                R.string.settings_switch_to_pattern_instead
+                            }
+                        )
+                    )
                 }
             }
         }
@@ -1370,7 +1472,7 @@ fun ChangeCredentialSheetContent(
                 ) {
                     Text("Verify & Continue")
                 }
-            } else if (isCurrentVerified && targetLockType == LockType.PIN) {
+            } else if (isCurrentVerified && activeTargetType == LockType.PIN) {
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(
                     onClick = {
@@ -1381,7 +1483,7 @@ fun ChangeCredentialSheetContent(
                         } else if (newPin != confirmPin) {
                             error = "Passcodes do not match"
                         } else {
-                            onSaveCredential(newPin)
+                            onSaveCredentialWithType(activeTargetType, newPin)
                         }
                     },
                     shapes = ButtonDefaults.shapes(),
@@ -1389,12 +1491,12 @@ fun ChangeCredentialSheetContent(
                 ) {
                     Text("Save Passcode")
                 }
-            } else if (isCurrentVerified && targetLockType == LockType.PATTERN) {
+            } else if (isCurrentVerified && activeTargetType == LockType.PATTERN) {
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(
                     onClick = {
                         val finalPattern = confirmedPattern ?: return@Button
-                        onSaveCredential(finalPattern)
+                        onSaveCredentialWithType(activeTargetType, finalPattern)
                     },
                     shapes = ButtonDefaults.shapes(),
                     enabled = confirmedPattern != null

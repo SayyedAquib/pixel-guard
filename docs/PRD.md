@@ -44,6 +44,7 @@ Standard third-party Android app lockers suffer from four fatal flaws on modern 
 - **Protecting Apps**: Open Dashboard ➔ Tap category chip (e.g., Financial) ➔ Tap "Lock All" on the Category Action Strip ➔ Status indicator updates to protected.
 - **Unlocking an App**: Tap WhatsApp on Home screen ➔ Pixel Guard intercept activates ➔ Biometric prompt appears automatically ➔ Touch ultrasonic fingerprint sensor ➔ Overlay dismisses smoothly into WhatsApp.
 - **Fallback Passcode / Pattern Entry**: Biometrics fail or user taps "Use PIN" / "Use Pattern" ➔ User enters custom 6-digit Passcode on glassmorphic keypad or draws 3×3 Pattern ➔ App unlocks.
+- **Biometric Forgot Passcode / Pattern Reset**: User forgets credential on Pixel Guard's self-lock screen or in Settings (with `BIOMETRIC_STRONG` enabled and outside Night Lockdown/lockout) ➔ Verifies fingerprint or Face Unlock ➔ Pre-verified reset sheet opens in Settings allowing a new Passcode or Pattern (with optional Passcode ↔ Pattern switch).
 - **Intruder Detection**: Snooper enters wrong PIN 3 times ➔ Front camera silently takes photo without flash ➔ Photo logged in Intruder Records with timestamp.
 
 ## Future Features (Roadmap)

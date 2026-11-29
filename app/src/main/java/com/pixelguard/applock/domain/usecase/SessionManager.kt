@@ -114,6 +114,30 @@ object SessionManager {
         }
     }
 
+    /**
+     * Determines whether strong biometric credential verification or reset is permitted under
+     * the current hardware enrollment, Night Lockdown PIN-only policy, and lockout state.
+     */
+    fun canUseBiometricReset(
+        isBiometricsEnabled: Boolean,
+        isHardwareEnrolled: Boolean,
+        isScheduleEnabled: Boolean,
+        scheduleStartHour: Int,
+        scheduleEndHour: Int,
+        isNightLockdownPinOnly: Boolean,
+        isLockedOut: Boolean,
+        currentHour: Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    ): Boolean {
+        if (!isBiometricsEnabled || !isHardwareEnrolled || isLockedOut) return false
+        val isNightPinOnly = isNightLockdownPinOnly && isNightLockdownActive(
+            scheduleEnabled = isScheduleEnabled,
+            startHour = scheduleStartHour,
+            endHour = scheduleEndHour,
+            currentHour = currentHour
+        )
+        return !isNightPinOnly
+    }
+
     fun getEffectiveGracePeriod(
         packageName: String,
         defaultGraceSeconds: Int,

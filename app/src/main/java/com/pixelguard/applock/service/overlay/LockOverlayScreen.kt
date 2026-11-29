@@ -80,6 +80,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -136,7 +137,8 @@ fun LockOverlayScreen(
     attemptsUntilLockoutProvider: () -> Int = { 5 },
     onUnlockSuccess: () -> Unit,
     onPinSubmitted: (String) -> Unit,
-    onExitToHome: () -> Unit
+    onExitToHome: () -> Unit,
+    onForgotCredential: (() -> Unit)? = null
 ) {
     var decoyDismissed by remember { mutableStateOf(false) }
     val showDecoy = isDecoyEnabled && !decoyDismissed
@@ -147,6 +149,11 @@ fun LockOverlayScreen(
     var isPatternErrorVisible by remember { mutableStateOf(false) }
     var currentLockout by remember { mutableStateOf(lockoutSecondsProvider()) }
     var attemptsUntilLockout by remember { mutableStateOf(attemptsUntilLockoutProvider()) }
+    val lockoutVersion by com.pixelguard.applock.domain.usecase.SessionManager.lockoutVersion.collectAsState()
+    LaunchedEffect(lockoutVersion) {
+        currentLockout = lockoutSecondsProvider()
+        attemptsUntilLockout = attemptsUntilLockoutProvider()
+    }
     var localState by remember { mutableStateOf<LockVerificationState?>(null) }
     val effectiveVerificationState = localState ?: verificationState
     val isUnlocked = effectiveVerificationState == LockVerificationState.Success
@@ -1002,13 +1009,42 @@ fun LockOverlayScreen(
                     }
                 }
 
-                // Footer (Back to Home button)
-                TextButton(
-                    onClick = onExitToHome,
-                    shapes = ButtonDefaults.shapes(),
-                    modifier = Modifier.padding(bottom = 8.dp)
+                // Footer (Forgot Credential when eligible + Back to Home button)
+                Row(
+                    modifier = Modifier.padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(text = stringResource(R.string.lock_exit_home), color = MaterialTheme.colorScheme.outline)
+                    if (onForgotCredential != null) {
+                        TextButton(
+                            onClick = {
+                                if (!isKeypadDisabled) {
+                                    hapticManager.tapClick(isHapticsEnabled)
+                                    onForgotCredential()
+                                }
+                            },
+                            enabled = !isKeypadDisabled,
+                            shapes = ButtonDefaults.shapes()
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (lockType == LockType.PATTERN) R.string.lock_forgot_pattern
+                                    else R.string.lock_forgot_pin
+                                ),
+                                color = if (isKeypadDisabled) {
+                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                                } else {
+                                    brandColor
+                                }
+                            )
+                        }
+                    }
+                    TextButton(
+                        onClick = onExitToHome,
+                        shapes = ButtonDefaults.shapes()
+                    ) {
+                        Text(text = stringResource(R.string.lock_exit_home), color = MaterialTheme.colorScheme.outline)
+                    }
                 }
             }
         }

@@ -105,6 +105,9 @@
     <string name="settings_change_pin_desc">Update your 6-digit backup passcode</string>
     <string name="settings_change_pattern_title">Change Pattern</string>
     <string name="settings_change_pattern_desc">Update your 3×3 backup unlock pattern</string>
+    <string name="settings_verify_biometric_cta">Verify with Fingerprint / Face</string>
+    <string name="settings_switch_to_passcode_instead">Switch to Passcode instead</string>
+    <string name="settings_switch_to_pattern_instead">Switch to Pattern instead</string>
     <string name="settings_hide_pattern_path_title">Hide Pattern Path</string>
     <string name="settings_hide_pattern_path_desc">Hide drawn lines and dots so others cannot see your pattern</string>
     <string name="settings_section_privacy">Privacy &amp; Safety</string>
@@ -148,6 +151,8 @@
     <string name="lock_lockout_banner">Locked out. Try again in %1$ds</string>
     <string name="lock_attempts_warning">%1$d attempts remaining before %2$ds lockout</string>
     <string name="lock_exit_home">Exit to Home</string>
+    <string name="lock_forgot_pin">Forgot Passcode?</string>
+    <string name="lock_forgot_pattern">Forgot Pattern?</string>
     <string name="lock_decoy_keeps_stopping">%1$s keeps stopping</string>
     <string name="lock_decoy_body">An unexpected error occurred while running %1$s. The system has stopped this application to protect data.</string>
     <string name="lock_decoy_close_app">Close app</string>
@@ -158,6 +163,8 @@
     <string name="lock_biometric_title_app">Unlock %1$s</string>
     <string name="lock_biometric_title_self">Unlock Pixel Guard</string>
     <string name="lock_biometric_subtitle_settings">Confirm your fingerprint or Face Unlock to access settings</string>
+    <string name="lock_biometric_title_reset">Verify Identity to Reset</string>
+    <string name="lock_biometric_subtitle_reset">Confirm your fingerprint or Face Unlock to set a new passcode or pattern</string>
     <string name="lock_biometric_use_pin">Use PIN</string>
     <string name="lock_biometric_use_pattern">Use Pattern</string>
     <string name="lock_pattern_prompt">Draw your pattern to unlock</string>

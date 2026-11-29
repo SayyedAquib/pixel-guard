@@ -432,4 +432,80 @@ class SessionManagerTest {
         assertTrue(SessionManager.isLockedOut(otherPackage))
         assertEquals(5, SessionManager.getGlobalFailedAttempts())
     }
+
+    @Test
+    fun canUseBiometricReset_enforcesGuardrailMatrix() {
+        assertTrue(
+            SessionManager.canUseBiometricReset(
+                isBiometricsEnabled = true,
+                isHardwareEnrolled = true,
+                isScheduleEnabled = true,
+                scheduleStartHour = 23,
+                scheduleEndHour = 7,
+                isNightLockdownPinOnly = true,
+                isLockedOut = false,
+                currentHour = 14
+            )
+        )
+        assertFalse(
+            SessionManager.canUseBiometricReset(
+                isBiometricsEnabled = false,
+                isHardwareEnrolled = true,
+                isScheduleEnabled = false,
+                scheduleStartHour = 23,
+                scheduleEndHour = 7,
+                isNightLockdownPinOnly = true,
+                isLockedOut = false,
+                currentHour = 14
+            )
+        )
+        assertFalse(
+            SessionManager.canUseBiometricReset(
+                isBiometricsEnabled = true,
+                isHardwareEnrolled = false,
+                isScheduleEnabled = false,
+                scheduleStartHour = 23,
+                scheduleEndHour = 7,
+                isNightLockdownPinOnly = true,
+                isLockedOut = false,
+                currentHour = 14
+            )
+        )
+        assertFalse(
+            SessionManager.canUseBiometricReset(
+                isBiometricsEnabled = true,
+                isHardwareEnrolled = true,
+                isScheduleEnabled = true,
+                scheduleStartHour = 23,
+                scheduleEndHour = 7,
+                isNightLockdownPinOnly = true,
+                isLockedOut = false,
+                currentHour = 23
+            )
+        )
+        assertTrue(
+            SessionManager.canUseBiometricReset(
+                isBiometricsEnabled = true,
+                isHardwareEnrolled = true,
+                isScheduleEnabled = true,
+                scheduleStartHour = 23,
+                scheduleEndHour = 7,
+                isNightLockdownPinOnly = false,
+                isLockedOut = false,
+                currentHour = 2
+            )
+        )
+        assertFalse(
+            SessionManager.canUseBiometricReset(
+                isBiometricsEnabled = true,
+                isHardwareEnrolled = true,
+                isScheduleEnabled = false,
+                scheduleStartHour = 23,
+                scheduleEndHour = 7,
+                isNightLockdownPinOnly = true,
+                isLockedOut = true,
+                currentHour = 14
+            )
+        )
+    }
 }

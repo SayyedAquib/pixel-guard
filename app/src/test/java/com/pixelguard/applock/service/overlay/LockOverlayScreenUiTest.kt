@@ -2,6 +2,7 @@ package com.pixelguard.applock.service.overlay
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -480,5 +481,76 @@ class LockOverlayScreenUiTest {
             swipePatternNodes(0, 8, 7) // 0->8 auto-connects 4, yielding 0487
         }
         assertThat(submittedPattern).isEqualTo("0487")
+    }
+
+    @Test
+    fun forgotCredentialAction_whenPinProvided_showsForgotPasscodeAndInvokesCallback() {
+        var forgotClicks = 0
+
+        composeTestRule.setContent {
+            PixelAppLockTheme {
+                LockOverlayScreen(
+                    targetPackage = "com.pixelguard.applock",
+                    targetAppName = "Pixel Guard",
+                    targetIcon = null,
+                    isDecoyEnabled = false,
+                    isBiometricEnabled = true,
+                    lockType = LockType.PIN,
+                    onUnlockSuccess = {},
+                    onPinSubmitted = {},
+                    onExitToHome = {},
+                    onForgotCredential = { forgotClicks++ }
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Forgot Passcode?").assertIsDisplayed().performClick()
+        assertThat(forgotClicks).isEqualTo(1)
+    }
+
+    @Test
+    fun forgotCredentialAction_whenPatternAndLockedOut_isDisplayedButDisabled() {
+        composeTestRule.setContent {
+            PixelAppLockTheme {
+                LockOverlayScreen(
+                    targetPackage = "com.pixelguard.applock",
+                    targetAppName = "Pixel Guard",
+                    targetIcon = null,
+                    isDecoyEnabled = false,
+                    isBiometricEnabled = true,
+                    lockType = LockType.PATTERN,
+                    lockoutSecondsProvider = { 25 },
+                    onUnlockSuccess = {},
+                    onPinSubmitted = {},
+                    onExitToHome = {},
+                    onForgotCredential = {}
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Forgot Pattern?").assertIsDisplayed().assertIsNotEnabled()
+    }
+
+    @Test
+    fun forgotCredentialAction_whenNull_isHidden() {
+        composeTestRule.setContent {
+            PixelAppLockTheme {
+                LockOverlayScreen(
+                    targetPackage = "com.pixelguard.bank",
+                    targetAppName = "Pixel Bank",
+                    targetIcon = null,
+                    isDecoyEnabled = false,
+                    isBiometricEnabled = true,
+                    lockType = LockType.PIN,
+                    onUnlockSuccess = {},
+                    onPinSubmitted = {},
+                    onExitToHome = {},
+                    onForgotCredential = null
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Forgot Passcode?").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Forgot Pattern?").assertDoesNotExist()
     }
 }

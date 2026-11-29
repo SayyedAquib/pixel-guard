@@ -2171,3 +2171,28 @@ Following on-device testing, the user explicitly requested removing the 16-chara
 ### Consequences
 - Cleaner, faster onboarding and Settings credential updates with zero recovery-key popup friction.
 - **236 / 236** unit & Robolectric UI tests pass across **19** suites (`0` failures, `0` skipped), `lintDebug` passes with **0 errors**, and signed release `app-release.apk` (**5.76 MB** / `6,036,580` bytes) installed and launched (`MainActivity` PID `11316`) cleanly on Pixel 9 (`53201VDAQ00067`).
+
+---
+
+## ADR 072: Hardware Biometric Forgot Passcode / Pattern Reset Flow
+### Date
+2026-11-29
+### Status
+Accepted
+### Context
+After removing the 16-character Master Recovery Key (ADR 071), users who unlocked Pixel Guard via biometrics—or forgot their Passcode/Pattern on Pixel Guard's self-lock screen—had no in-app way to bypass the old credential prompt in Settings (`ChangeCredentialSheetContent`). Following a `/grill-me` design session and pre-agreed `/tdd` test seams, we introduced an on-device recovery flow backed strictly by `BIOMETRIC_STRONG` without violating `DEVICE_CREDENTIAL` isolation (ADR 002) or cloudlessness.
+
+### Decision
+1. **Strict Guardrail Policy (`SessionManager.canUseBiometricReset`)**:
+   - Biometric credential reset is allowed only when all four conditions hold: `isBiometricsEnabled == true`, strong biometric hardware is enrolled (`BiometricManager.canAuthenticate(BIOMETRIC_STRONG) == BIOMETRIC_SUCCESS`), Night Lockdown PIN-only mode is inactive (`!(isNightLockdownActive && isNightLockdownPinOnly)`), and no brute-force lockout is active (`!SessionManager.isLockedOut`).
+   - Hardware availability is refreshed on `ON_RESUME` in `MainActivity` and reacts cleanly to `SessionManager.lockoutVersion`.
+2. **Entry Points & Safe Pre-Verified Reset (`MainActivity`, `LockOverlayScreen`, `SettingsScreen`, `MainViewModel`)**:
+   - **Self-Lock Gate (`MainActivity` + `LockOverlayScreen`)**: Renders `"Forgot Passcode?"` / `"Forgot Pattern?"` in the footer only when `onForgotCredential != null` (suppressed when biometric reset is unavailable and on third-party `LockActivity` overlays). Passing `BIOMETRIC_STRONG` calls `MainViewModel.completeSelfBiometricReset()`, clears self failed attempts, sets `AppGateState.Authenticated`, navigates directly to `SettingsScreen`, and opens `ChangeCredentialSheetContent` pre-verified (`onVerifyCurrentCredential = null`, `allowSwitchLockType = true`) so locked apps stay intact and cancelling leaves the old credential active.
+   - **Settings Credential Sheet (`ChangeCredentialSheetContent`)**: Step 1 offers `"Verify with Fingerprint / Face"` alongside manual current-credential verification whenever biometric reset is allowed. Pre-verified forgot resets include an optional `"Switch to Pattern instead"` / `"Switch to Passcode instead"` toggle via `onSaveCredentialWithType`.
+3. **Biometric Callback Isolation & Rate Limiting (`MainActivity`, `MainViewModel`)**:
+   - Separated benign cancellations/errors (`onAuthenticationError` setting `suppressResumeBiometricOnce` to prevent instant resume prompt loops) from unrecognized biometric reads (`onAuthenticationFailed` calling `MainViewModel.recordSelfBiometricFailure()`), preserving `SessionManager` rate limiting and intruder selfie capture at threshold.
+   - Added reactive `SessionManager.lockoutVersion` collection inside `LockOverlayScreen` so lockouts tripped via biometric failures immediately disable keypad/grid inputs and render the penalty countdown.
+
+### Consequences
+- **Zero Lock-Screen Dead Ends Without Weakening Isolation**: Users with `BIOMETRIC_STRONG` enabled can recover or switch Passcode ↔ Pattern smoothly while preserving Night Lockdown PIN-only, brute-force lockouts, per-app PIN-only policies, and `DEVICE_CREDENTIAL` isolation.
+- **TDD & Build Verification**: Implemented via vertical TDD slices across all 4 confirmed seams (**246 / 246** tests across **19** suites pass with `0` failures, `0` skipped), `lintDebug` passes with **0 errors**, signed `app-release.apk` (**5.78 MB** / `6,056,008` bytes) builds cleanly, and deploys/launches (`MainActivity` PID `19022`) on connected Pixel 9 (`53201VDAQ00067`).

@@ -41,6 +41,7 @@ class SettingsScreenUiTest {
 
     @Before
     fun setUp() {
+        com.pixelguard.applock.domain.usecase.SessionManager.resetAllLockoutsForTest()
         fakeRepository = FakeAppLockRepository(
             initialPreferences = LockPreferences(
                 isBiometricsEnabled = true,
@@ -372,5 +373,122 @@ class SettingsScreenUiTest {
         composeTestRule.onNodeWithText("Export Diagnostic Audit").performScrollTo().performClick()
         composeTestRule.onNodeWithText("Export Passphrase").assertExists()
         composeTestRule.onNodeWithText("16-Character Recovery Key").assertDoesNotExist()
+    }
+
+    @Test
+    fun changeCredentialSheet_biometricVerifySuccess_advancesToNewCredentialStep() {
+        var savedPin: String? = null
+
+        composeTestRule.setContent {
+            PixelAppLockTheme {
+                ChangeCredentialSheetContent(
+                    currentLockType = LockType.PIN,
+                    targetLockType = LockType.PIN,
+                    isAnimationsEnabled = false,
+                    allowBiometricVerification = true,
+                    onVerifyWithBiometric = { onSuccess, _ -> onSuccess() },
+                    onDismiss = {},
+                    onSaveCredential = { savedPin = it },
+                    onVerifyCurrentCredential = { false }
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Verify with Fingerprint / Face").assertExists().performClick()
+        composeTestRule.onNodeWithText("New 6-Digit Passcode").assertExists()
+        composeTestRule.onNodeWithText("New 6-Digit Passcode").performTextInput("839201")
+        composeTestRule.onNodeWithText("Confirm Passcode").performTextInput("839201")
+        composeTestRule.onNodeWithText("Save Passcode").performClick()
+
+        assertThat(savedPin).isEqualTo("839201")
+    }
+
+    @Test
+    fun changeCredentialSheet_biometricVerifyFailure_showsErrorAndStaysOnVerifyStep() {
+        composeTestRule.setContent {
+            PixelAppLockTheme {
+                ChangeCredentialSheetContent(
+                    currentLockType = LockType.PATTERN,
+                    targetLockType = LockType.PATTERN,
+                    isAnimationsEnabled = false,
+                    allowBiometricVerification = true,
+                    onVerifyWithBiometric = { _, onError -> onError("Biometric verification failed") },
+                    onDismiss = {},
+                    onSaveCredential = {},
+                    onVerifyCurrentCredential = { false }
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Verify with Fingerprint / Face").performClick()
+        composeTestRule.onNodeWithText("Biometric verification failed").assertExists()
+        composeTestRule.onNodeWithTag("settings_verify_pattern_grid").assertExists()
+        composeTestRule.onNodeWithTag("settings_new_pattern_grid").assertDoesNotExist()
+    }
+
+    @Test
+    fun changeCredentialSheet_allowSwitchLockType_switchesPatternToPinAndSavesWithType() {
+        var savedType: LockType? = null
+        var savedSecret: String? = null
+
+        composeTestRule.setContent {
+            PixelAppLockTheme {
+                ChangeCredentialSheetContent(
+                    currentLockType = LockType.PATTERN,
+                    targetLockType = LockType.PATTERN,
+                    isAnimationsEnabled = false,
+                    allowSwitchLockType = true,
+                    onDismiss = {},
+                    onSaveCredentialWithType = { lockType, secret ->
+                        savedType = lockType
+                        savedSecret = secret
+                    }
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag("settings_new_pattern_grid").assertExists()
+        composeTestRule.onNodeWithText("Switch to Passcode instead").performClick()
+
+        composeTestRule.onNodeWithText("New 6-Digit Passcode").assertExists().performTextInput("839201")
+        composeTestRule.onNodeWithText("Confirm Passcode").performTextInput("839201")
+        composeTestRule.onNodeWithText("Save Passcode").performClick()
+
+        assertThat(savedType).isEqualTo(LockType.PIN)
+        assertThat(savedSecret).isEqualTo("839201")
+    }
+
+    @Test
+    fun settingsScreen_withPendingCredentialReset_autoOpensPreVerifiedSheetConsumesAndSavesPattern() {
+        viewModel.completeSelfBiometricReset()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        composeTestRule.setContent {
+            PixelAppLockTheme {
+                SettingsScreen(
+                    viewModel = viewModel,
+                    onNavigateBack = {},
+                    isBiometricHardwareAvailable = true,
+                    onPromptBiometricForReset = { _, _ -> }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        assertThat(viewModel.pendingCredentialReset.value).isNull()
+        composeTestRule.onNodeWithText("Current 6-Digit Passcode").assertDoesNotExist()
+        composeTestRule.onNodeWithText("New 6-Digit Passcode").assertExists()
+
+        composeTestRule.onNodeWithText("Switch to Pattern instead").performClick()
+        composeTestRule.onNodeWithTag("settings_new_pattern_grid").performTouchInput {
+            swipePatternNodes(0, 1, 2, 5)
+        }
+        composeTestRule.onNodeWithTag("settings_new_pattern_grid").performTouchInput {
+            swipePatternNodes(0, 1, 2, 5)
+        }
+        composeTestRule.onNodeWithText("Save Pattern").performClick()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(viewModel.preferences.value.lockType).isEqualTo(LockType.PATTERN)
     }
 }

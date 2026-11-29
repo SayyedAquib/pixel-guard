@@ -225,9 +225,9 @@ Defined in [`Shape.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com
 
 ### Unified Unlock Method & Credential Change Sheet
 - **Modal Architecture**: `UnlockMethodSheetContent` and `ChangeCredentialSheetContent` (with `ChangePinSheetContent` compatibility wrapper) share a single `ModalBottomSheet` container in `SettingsScreen`.
-- **Two-Stage Verification & Switch Flow**:
-  1. *Step 1: Current Credential Challenge*: Verifies the active credential (`OutlinedSecureTextField` for `PIN` or `PatternLockGrid` for `PATTERN`) via rate-limited PBKDF2 hash verification.
-  2. *Step 2: New Credential Setup*: Enters/confirms a new 6-digit passcode (weak-PIN validated) or draws/confirms a 3×3 pattern (min 4 dots), atomically committing the credential + `LockType` with a confirmation toast.
+- **Two-Stage Verification, Biometric Reset & Switch Flow**:
+  1. *Step 1: Current Credential or Hardware Biometric Challenge*: Verifies the active credential (`OutlinedSecureTextField` for `PIN` or `PatternLockGrid` for `PATTERN`) via rate-limited PBKDF2 hash verification, or offers `"Verify with Fingerprint / Face"` (`BIOMETRIC_STRONG`) when allowed by `SessionManager.canUseBiometricReset()`.
+  2. *Step 2: New Credential Setup*: Enters/confirms a new 6-digit passcode (weak-PIN validated) or draws/confirms a 3×3 pattern (min 4 dots). When launched pre-verified from Pixel Guard's self-lock `"Forgot Passcode?"` / `"Forgot Pattern?"` footer action, opens directly on Step 2 with a `"Switch to Pattern instead"` / `"Switch to Passcode instead"` toggle and atomically commits the chosen credential + `LockType` with a confirmation toast.
 
 ### Intruder Selfies Hub & Evidence Quick-Action
 - **Settings Hub Action Row**: Integrated within the Privacy & Safety card. Toggling Intruder Selfies on immediately renders a "View Intruder Photos" action row with real-time unauthorized attempt counter badge, directly linking to the evidence viewer (`Destinations.INTRUDERS`).

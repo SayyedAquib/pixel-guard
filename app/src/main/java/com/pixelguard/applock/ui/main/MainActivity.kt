@@ -61,6 +61,17 @@ import kotlinx.coroutines.launch
 class MainActivity : FragmentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
+    private var activeBiometricPrompt: BiometricPrompt? = null
+    private var suppressResumeBiometricOnce: Boolean = false
+
+    private fun isStrongBiometricEnrolled(): Boolean {
+        return try {
+            BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) ==
+                BiometricManager.BIOMETRIC_SUCCESS
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     @SuppressLint("MissingPermission")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -93,20 +104,36 @@ class MainActivity : FragmentActivity() {
                     true
                 }
             }
+            var isHardwareBiometricEnrolled by remember { mutableStateOf(isStrongBiometricEnrolled()) }
             PixelAppLockTheme(
                 animationsEnabled = prefs.isAnimationsEnabled && systemAnimationsEnabled
             ) {
                 AppLockRoot(
                     viewModel = viewModel,
-                    onPromptBiometric = { lockType, onSuccess, onFailure ->
-                        showBiometricPrompt(lockType, onSuccess, onFailure)
+                    isBiometricHardwareAvailable = isHardwareBiometricEnrolled,
+                    onRefreshBiometricHardware = {
+                        isHardwareBiometricEnrolled = isStrongBiometricEnrolled()
+                    },
+                    consumeSuppressResumeBiometric = {
+                        val suppressed = suppressResumeBiometricOnce
+                        suppressResumeBiometricOnce = false
+                        suppressed
+                    },
+                    onResetResumeBiometricSuppression = {
+                        suppressResumeBiometricOnce = false
+                    },
+                    onPromptBiometric = { lockType, isResetFlow, onSuccess, onError ->
+                        showBiometricPrompt(
+                            lockType = lockType,
+                            isResetFlow = isResetFlow,
+                            onSuccess = onSuccess,
+                            onError = onError
+                        )
                     }
                 )
             }
         }
     }
-
-
 
     override fun onResume() {
         super.onResume()
@@ -114,44 +141,83 @@ class MainActivity : FragmentActivity() {
         viewModel.loadApps()
     }
 
-    private fun showBiometricPrompt(lockType: LockType, onSuccess: () -> Unit, onFailure: () -> Unit) {
-        val biometricManager = BiometricManager.from(this)
-        val canAuth = biometricManager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)
-        if (canAuth != BiometricManager.BIOMETRIC_SUCCESS) {
-            onFailure()
+    private fun showBiometricPrompt(
+        lockType: LockType,
+        isResetFlow: Boolean = false,
+        onSuccess: () -> Unit,
+        onError: (String?) -> Unit
+    ) {
+        if (!isStrongBiometricEnrolled()) {
+            onError(null)
             return
         }
 
+        try {
+            activeBiometricPrompt?.cancelAuthentication()
+        } catch (_: Exception) {}
+
         val executor = ContextCompat.getMainExecutor(this)
-        val biometricPrompt = BiometricPrompt(
+        var biometricPrompt: BiometricPrompt? = null
+        biometricPrompt = BiometricPrompt(
             this,
             executor,
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     super.onAuthenticationSucceeded(result)
+                    activeBiometricPrompt = null
                     onSuccess()
                 }
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                     super.onAuthenticationError(errorCode, errString)
-                    onFailure()
+                    activeBiometricPrompt = null
+                    suppressResumeBiometricOnce = true
+                    val isUserCancelled = errorCode == BiometricPrompt.ERROR_USER_CANCELED ||
+                        errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON ||
+                        errorCode == BiometricPrompt.ERROR_CANCELED
+                    onError(if (isUserCancelled) null else errString.toString())
                 }
 
                 override fun onAuthenticationFailed() {
                     super.onAuthenticationFailed()
-                    onFailure()
+                    val attempts = viewModel.recordSelfBiometricFailure()
+                    val threshold = viewModel.preferences.value.failedAttemptsThreshold
+                    if (SessionManager.isLockedOut(packageName) || attempts >= threshold) {
+                        try {
+                            biometricPrompt?.cancelAuthentication()
+                        } catch (_: Exception) {}
+                        activeBiometricPrompt = null
+                        val remaining = SessionManager.getRemainingLockoutSeconds(packageName)
+                        val msg = if (remaining > 0) {
+                            "Too many failed attempts. Locked out for ${remaining}s"
+                        } else {
+                            "Biometric verification failed"
+                        }
+                        onError(msg)
+                    }
                 }
             }
         )
+        activeBiometricPrompt = biometricPrompt
 
-        val negativeText = if (lockType == LockType.PATTERN) {
-            getString(R.string.lock_biometric_use_pattern)
+        val title = if (isResetFlow) {
+            getString(R.string.lock_biometric_title_reset)
         } else {
-            getString(R.string.lock_biometric_use_pin)
+            getString(R.string.lock_biometric_title_self)
+        }
+        val subtitle = if (isResetFlow) {
+            getString(R.string.lock_biometric_subtitle_reset)
+        } else {
+            getString(R.string.lock_biometric_subtitle_settings)
+        }
+        val negativeText = when {
+            isResetFlow -> getString(android.R.string.cancel)
+            lockType == LockType.PATTERN -> getString(R.string.lock_biometric_use_pattern)
+            else -> getString(R.string.lock_biometric_use_pin)
         }
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
-            .setTitle(getString(R.string.lock_biometric_title_self))
-            .setSubtitle(getString(R.string.lock_biometric_subtitle_settings))
+            .setTitle(title)
+            .setSubtitle(subtitle)
             .setNegativeButtonText(negativeText)
             .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
             .build()
@@ -159,7 +225,8 @@ class MainActivity : FragmentActivity() {
         try {
             biometricPrompt.authenticate(promptInfo)
         } catch (_: Exception) {
-            onFailure()
+            activeBiometricPrompt = null
+            onError(null)
         }
     }
 }
@@ -168,38 +235,55 @@ class MainActivity : FragmentActivity() {
 @Composable
 fun AppLockRoot(
     viewModel: MainViewModel,
-    onPromptBiometric: (lockType: LockType, onSuccess: () -> Unit, onFailure: () -> Unit) -> Unit
+    isBiometricHardwareAvailable: Boolean = true,
+    onRefreshBiometricHardware: () -> Unit = {},
+    consumeSuppressResumeBiometric: () -> Boolean = { false },
+    onResetResumeBiometricSuppression: () -> Unit = {},
+    onPromptBiometric: (
+        lockType: LockType,
+        isResetFlow: Boolean,
+        onSuccess: () -> Unit,
+        onError: (String?) -> Unit
+    ) -> Unit
 ) {
     val navController = rememberNavController()
     val permissionStatus by viewModel.permissionStatus.collectAsState()
     val isPinConfigured by viewModel.hasPinSet.collectAsState()
     val dataStoreError by viewModel.dataStoreError.collectAsState()
     val gateState by viewModel.gateState.collectAsState()
+    val pendingCredentialReset by viewModel.pendingCredentialReset.collectAsState()
     val lockoutVersion by SessionManager.lockoutVersion.collectAsState()
     val selfLockThresholdMs = 30_000L
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
 
     val prefs by viewModel.preferences.collectAsState()
     val context = LocalContext.current
-    val isNight = SessionManager.isNightLockdownActive(
-        prefs.isScheduleEnabled,
-        prefs.scheduleStartHour,
-        prefs.scheduleEndHour
-    )
-    val isNightPinOnly = isNight && prefs.isNightLockdownPinOnly
     val isLockedOut = remember(lockoutVersion, context.packageName) {
         SessionManager.isLockedOut(context.packageName)
     }
-    val allowBio = prefs.isBiometricsEnabled && !isNightPinOnly && !isLockedOut
+    val allowBio = remember(prefs, isBiometricHardwareAvailable, isLockedOut) {
+        SessionManager.canUseBiometricReset(
+            isBiometricsEnabled = prefs.isBiometricsEnabled,
+            isHardwareEnrolled = isBiometricHardwareAvailable,
+            isScheduleEnabled = prefs.isScheduleEnabled,
+            scheduleStartHour = prefs.scheduleStartHour,
+            scheduleEndHour = prefs.scheduleEndHour,
+            isNightLockdownPinOnly = prefs.isNightLockdownPinOnly,
+            isLockedOut = isLockedOut
+        )
+    }
 
     DisposableEffect(lifecycleOwner, isPinConfigured, dataStoreError, allowBio) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
                 val activity = context as? Activity
                 if (activity?.isChangingConfigurations != true) {
+                    onResetResumeBiometricSuppression()
                     viewModel.lastBackgroundStopTimestamp = android.os.SystemClock.elapsedRealtime()
                 }
             } else if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                onRefreshBiometricHardware()
+                val skipAutoBiometric = consumeSuppressResumeBiometric()
                 if (dataStoreError == null && isPinConfigured == true) {
                     val lastStop = viewModel.lastBackgroundStopTimestamp
                     val elapsed = if (lastStop > 0L) {
@@ -215,16 +299,17 @@ fun AppLockRoot(
                             )
                         )
                     }
-                    if (viewModel.gateState.value is AppGateState.Locked && allowBio && !SessionManager.isLockedOut(context.packageName)) {
+                    if (!skipAutoBiometric && viewModel.gateState.value is AppGateState.Locked && allowBio && !SessionManager.isLockedOut(context.packageName)) {
                         onPromptBiometric(
                             prefs.lockType,
+                            false,
                             {
                                 if (!SessionManager.isLockedOut(context.packageName)) {
                                     viewModel.resetSelfFailedAttempts()
                                     viewModel.updateGateState(AppGateState.Authenticated)
                                 }
                             },
-                            { /* user cancelled, stays on PIN/pattern screen */ }
+                            { /* user cancelled or locked out, stays on PIN/pattern screen */ }
                         )
                     }
                 }
@@ -340,6 +425,7 @@ fun AppLockRoot(
                     if (allowBio && !SessionManager.isLockedOut(context.packageName)) {
                         onPromptBiometric(
                             prefs.lockType,
+                            false,
                             {
                                 if (!SessionManager.isLockedOut(context.packageName)) {
                                     hapticManager.unlockSuccess(prefs.isHapticsEnabled)
@@ -347,9 +433,31 @@ fun AppLockRoot(
                                     viewModel.updateGateState(AppGateState.Authenticated)
                                 }
                             },
-                            { /* user cancelled, stays on PIN/pattern screen */ }
+                            { /* user cancelled or locked out, stays on PIN/pattern screen */ }
                         )
                     }
+                },
+                onForgotCredential = if (allowBio) {
+                    {
+                        if (allowBio && !SessionManager.isLockedOut(context.packageName)) {
+                            onPromptBiometric(
+                                prefs.lockType,
+                                true,
+                                {
+                                    if (viewModel.completeSelfBiometricReset()) {
+                                        hapticManager.unlockSuccess(prefs.isHapticsEnabled)
+                                    }
+                                },
+                                { errorMsg ->
+                                    if (!errorMsg.isNullOrBlank()) {
+                                        Toast.makeText(context, errorMsg, Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            )
+                        }
+                    }
+                } else {
+                    null
                 },
                 onPinSubmitted = { pin ->
                     verificationState = com.pixelguard.applock.service.overlay.LockVerificationState.Verifying
@@ -370,6 +478,16 @@ fun AppLockRoot(
                 }
             )
         } else if (gateState is AppGateState.Authenticated || gateState is AppGateState.FirstTimeOnboarding) {
+            LaunchedEffect(gateState, pendingCredentialReset, isPinConfigured) {
+                if (gateState is AppGateState.Authenticated &&
+                    pendingCredentialReset != null &&
+                    isPinConfigured == true
+                ) {
+                    navController.navigate(Destinations.SETTINGS) {
+                        launchSingleTop = true
+                    }
+                }
+            }
             NavHost(
                 navController = navController,
                 startDestination = startDestination
@@ -398,7 +516,32 @@ fun AppLockRoot(
                 SettingsScreen(
                     viewModel = viewModel,
                     onNavigateBack = { navController.popBackStack() },
-                    onNavigateToIntruders = { navController.navigate(Destinations.INTRUDERS) }
+                    onNavigateToIntruders = { navController.navigate(Destinations.INTRUDERS) },
+                    isBiometricHardwareAvailable = isBiometricHardwareAvailable,
+                    onPromptBiometricForReset = { onSuccess, onError ->
+                        if (allowBio && !SessionManager.isLockedOut(context.packageName)) {
+                            onPromptBiometric(
+                                prefs.lockType,
+                                true,
+                                {
+                                    if (!SessionManager.isLockedOut(context.packageName)) {
+                                        hapticManager.unlockSuccess(prefs.isHapticsEnabled)
+                                        viewModel.resetSelfFailedAttempts()
+                                        onSuccess()
+                                    } else {
+                                        onError("Locked out. Wait for cooldown to finish.")
+                                    }
+                                },
+                                { errorMsg ->
+                                    if (!errorMsg.isNullOrBlank()) {
+                                        onError(errorMsg)
+                                    }
+                                }
+                            )
+                        } else {
+                            onError("Biometric verification is currently unavailable")
+                        }
+                    }
                 )
             }
 

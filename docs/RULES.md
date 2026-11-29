@@ -42,7 +42,8 @@
 - Save intruder photos strictly in internal sandboxed storage (`context.filesDir/intruders`) encrypted with Titan M2 Keystore keys. Never write intruder photos to `Environment.getExternalStorageDirectory()` or Android `MediaStore`.
 - Do not expose any network permissions (`android.permission.INTERNET`) in `AndroidManifest.xml`.
 - Declare and request `SYSTEM_ALERT_WINDOW` alongside `PACKAGE_USAGE_STATS` to enable background launching of `LockActivity` on Android 10+ (API 29+) without requiring `AccessibilityService` (ADR 056).
-- All credential changes (e.g. Master PIN updates in Settings) must be rate-limited through `SessionManager` and trigger intruder photo capture on repeated failures.
+- All credential changes (e.g. Master PIN updates in Settings) and self biometric verification failures must be rate-limited through `SessionManager` and trigger intruder photo capture on repeated failures.
+- Biometric credential reset ("Forgot Passcode / Pattern?") must enforce `SessionManager.canUseBiometricReset()` (`BIOMETRIC_STRONG` enrolled, biometrics enabled, Night PIN-only inactive, not locked out).
 - Front camera capture must include a 4000ms watchdog timer to prevent Camera2 service lockups.
 - **Dynamic Camera2 Stream Resolution**: Front camera still capture must dynamically select a supported JPEG resolution from `StreamConfigurationMap.getOutputSizes(ImageFormat.JPEG)` (preferring 640..1280 width) rather than hardcoding static dimensions (e.g. 640x480).
 - **Biometric & Camera Hardware Isolation**: `BiometricPrompt` and headless `SilentCameraCapture` must never concurrently access the front camera sensor. When intruder threshold is tripped, the active biometric prompt must be explicitly cancelled and given a release delay (200ms) before opening the front camera.
