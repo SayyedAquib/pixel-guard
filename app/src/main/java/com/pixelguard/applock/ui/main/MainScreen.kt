@@ -131,6 +131,7 @@ import com.pixelguard.applock.R
 import com.pixelguard.applock.data.model.AppCategory
 import com.pixelguard.applock.data.model.AppItem
 import com.pixelguard.applock.data.model.AppSortOrder
+import com.pixelguard.applock.data.model.LockType
 import com.pixelguard.applock.ui.theme.semanticColors
 import com.pixelguard.applock.ui.common.HapticManager
 import kotlinx.coroutines.launch
@@ -914,6 +915,7 @@ fun MainScreen(
                     isPerAppGraceEnabled = prefs.isPerAppGraceEnabled,
                     appGraceSeconds = appGraceSeconds,
                     isPinOnly = isPinOnly,
+                    lockType = prefs.lockType,
                     isNotificationMasked = isNotificationMasked,
                     onOpenProfile = {
                         hapticManager.tapClick(prefs.isHapticsEnabled)
@@ -962,6 +964,7 @@ fun MainScreen(
                 isTargetLocked = isTargetLocked,
                 currentSec = currentSec,
                 isPinOnlyActive = isPinOnlyActive,
+                lockType = prefs.lockType,
                 isNotifMaskedActive = isNotifMaskedActive,
                 isGlobalNotifShieldEnabled = prefs.isNotificationShieldEnabled,
                 onToggleLock = { checked ->
@@ -1060,6 +1063,7 @@ fun AppSecurityProfileSheetContent(
     onTogglePinOnly: (Boolean) -> Unit,
     onToggleNotifMasking: (Boolean) -> Unit,
     onSelectGraceSeconds: (Int) -> Unit,
+    lockType: LockType = LockType.PIN,
     userCustomTags: List<String> = emptyList(),
     onSelectCategory: (AppCategory?) -> Unit = {},
     onAddTag: (String) -> Unit = {},
@@ -1373,7 +1377,11 @@ fun AppSecurityProfileSheetContent(
                     },
                     supportingContent = {
                         Text(
-                            text = "Skip fingerprint and face unlock; always ask for your passcode.",
+                            text = if (lockType == LockType.PATTERN) {
+                                "Skip fingerprint and face unlock; always ask for your pattern."
+                            } else {
+                                "Skip fingerprint and face unlock; always ask for your passcode."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1395,7 +1403,11 @@ fun AppSecurityProfileSheetContent(
                     }
                 ) {
                     Text(
-                        text = "Always Ask for Passcode",
+                        text = if (lockType == LockType.PATTERN) {
+                            "Always Ask for Pattern"
+                        } else {
+                            "Always Ask for Passcode"
+                        },
                         style = MaterialTheme.typography.bodyMediumEmphasized
                     )
                 }
@@ -2022,7 +2034,8 @@ fun AppListItem(
     isPinOnly: Boolean,
     isNotificationMasked: Boolean,
     onOpenProfile: () -> Unit,
-    onToggle: () -> Unit
+    onToggle: () -> Unit,
+    lockType: LockType = LockType.PIN
 ) {
     val shackleOffset by animateDpAsState(
         targetValue = if (app.isLocked) 0.dp else (-3).dp,
@@ -2214,11 +2227,12 @@ fun AppListItem(
                                 .padding(horizontal = 7.dp, vertical = 3.dp),
                             contentAlignment = Alignment.Center
                         ) {
+                            val lockMethodBadge = if (lockType == LockType.PATTERN) "Pattern" else "PIN"
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (isPinOnly) {
                                     Icon(
                                         painter = PixelGuardIcons.Filled.Key,
-                                        contentDescription = "PIN Only",
+                                        contentDescription = if (lockType == LockType.PATTERN) "Pattern Only" else "PIN Only",
                                         modifier = Modifier.size(11.dp),
                                         tint = MaterialTheme.colorScheme.tertiary
                                     )
@@ -2233,8 +2247,8 @@ fun AppListItem(
                                     Spacer(modifier = Modifier.width(3.dp))
                                 }
                                 Text(
-                                    text = if (isPinOnly && isPerAppGraceEnabled && appGraceSeconds != null) "PIN • $graceBadge ›"
-                                        else if (isPinOnly) "PIN ›"
+                                    text = if (isPinOnly && isPerAppGraceEnabled && appGraceSeconds != null) "$lockMethodBadge • $graceBadge ›"
+                                        else if (isPinOnly) "$lockMethodBadge ›"
                                         else "$graceBadge ›",
                                     style = MaterialTheme.typography.labelSmallEmphasized,
                                     color = if (isPinOnly) MaterialTheme.colorScheme.tertiary

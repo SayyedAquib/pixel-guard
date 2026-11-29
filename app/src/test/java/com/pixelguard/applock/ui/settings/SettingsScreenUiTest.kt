@@ -1,14 +1,18 @@
 package com.pixelguard.applock.ui.settings
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import com.google.common.truth.Truth.assertThat
 import com.pixelguard.applock.data.model.LockPreferences
+import com.pixelguard.applock.data.model.LockType
 import com.pixelguard.applock.data.repository.FakeAppLockRepository
 import com.pixelguard.applock.ui.main.MainViewModel
 import com.pixelguard.applock.ui.theme.PixelAppLockTheme
@@ -267,5 +271,90 @@ class SettingsScreenUiTest {
 
         // Answer 1 is hidden again
         composeTestRule.onNodeWithText(answer1).assertDoesNotExist()
+    }
+
+    private fun androidx.compose.ui.test.TouchInjectionScope.swipePatternNodes(vararg nodes: Int) {
+        fun center(node: Int): Offset {
+            val ratios = floatArrayOf(0.14f, 0.50f, 0.86f)
+            return Offset(width * ratios[node % 3], height * ratios[node / 3])
+        }
+        down(center(nodes.first()))
+        for (i in 1 until nodes.size) {
+            moveTo(center(nodes[i]))
+        }
+        up()
+    }
+
+    @Test
+    fun patternMode_displaysHidePatternPathAndChangePattern_hidesScrambleKeypad() {
+        viewModel.updatePreferences(
+            LockPreferences(
+                lockType = LockType.PATTERN,
+                isSettingsProtected = true,
+                isRecentsMaskingEnabled = true,
+                isAnimationsEnabled = false
+            )
+        )
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        composeTestRule.setContent {
+            PixelAppLockTheme {
+                SettingsScreen(
+                    viewModel = viewModel,
+                    onNavigateBack = {}
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Sign-In & Pattern").assertExists()
+        composeTestRule.onNodeWithText("3×3 Pattern").assertExists()
+        composeTestRule.onNodeWithText("Change Pattern").assertExists()
+        composeTestRule.onNodeWithText("Hide Pattern Path").assertExists()
+        composeTestRule.onNodeWithText("Scramble Keypad").assertDoesNotExist()
+    }
+
+    @Test
+    fun unlockMethodRow_selectingPattern_opensSwitchToPatternSheet() {
+        composeTestRule.setContent {
+            PixelAppLockTheme {
+                SettingsScreen(
+                    viewModel = viewModel,
+                    onNavigateBack = {}
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Unlock Method").performScrollTo().performClick()
+        composeTestRule.onNodeWithText("3×3 Pattern").performClick()
+
+        composeTestRule.onNodeWithText("Switch to Pattern").assertExists()
+        composeTestRule.onNodeWithText("Current 6-Digit Passcode").assertExists()
+    }
+
+    @Test
+    fun changeCredentialSheet_switchToPattern_drawsConfirmsAndSaves() {
+        var savedPattern: String? = null
+
+        composeTestRule.setContent {
+            PixelAppLockTheme {
+                ChangeCredentialSheetContent(
+                    currentLockType = LockType.PIN,
+                    targetLockType = LockType.PATTERN,
+                    isAnimationsEnabled = false,
+                    onDismiss = {},
+                    onSaveCredential = { savedPattern = it }
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag("settings_new_pattern_grid").performTouchInput {
+            swipePatternNodes(0, 1, 2, 5)
+        }
+        composeTestRule.onNodeWithTag("settings_new_pattern_grid").performTouchInput {
+            swipePatternNodes(0, 1, 2, 5)
+        }
+        composeTestRule.onNodeWithText("Save Pattern").performClick()
+
+        assertThat(savedPattern).isEqualTo("0125")
     }
 }

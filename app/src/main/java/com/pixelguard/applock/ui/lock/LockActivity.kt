@@ -28,8 +28,10 @@ import androidx.lifecycle.lifecycleScope
 import com.pixelguard.applock.AppLockApplication
 import com.pixelguard.applock.BuildConfig
 import com.pixelguard.applock.R
+import com.pixelguard.applock.data.local.SecuritySnapshotManager
 import com.pixelguard.applock.data.model.IntruderRecord
 import com.pixelguard.applock.data.model.LockPreferences
+import com.pixelguard.applock.data.model.LockType
 import com.pixelguard.applock.data.model.isPinOnly
 import com.pixelguard.applock.domain.model.RateLimitState
 import com.pixelguard.applock.domain.usecase.SessionManager
@@ -135,7 +137,14 @@ class LockActivity : FragmentActivity() {
         }
 
         setContent {
-            val prefs by repository.preferences.collectAsState(initial = com.pixelguard.applock.data.model.LockPreferences())
+            val initialPrefs = remember {
+                val snap = SecuritySnapshotManager.loadSnapshot(this@LockActivity)
+                LockPreferences(
+                    lockType = snap?.lockType ?: LockType.PIN,
+                    isHidePatternPathEnabled = snap?.isHidePatternPathEnabled ?: false
+                )
+            }
+            val prefs by repository.preferences.collectAsState(initial = initialPrefs)
             val lockoutVersion by SessionManager.lockoutVersion.collectAsState()
             var verificationState by remember { mutableStateOf(LockVerificationState.Idle) }
             val allowBiometrics = remember(prefs, targetPackage, lockoutVersion) {
@@ -173,6 +182,8 @@ class LockActivity : FragmentActivity() {
                         isAnimationsEnabled = effectiveAnimations,
                         isDynamicThemingEnabled = prefs.isDynamicAppThemingEnabled,
                         isScramblePinEnabled = prefs.isScramblePinEnabled,
+                        lockType = prefs.lockType,
+                        isHidePatternPathEnabled = prefs.isHidePatternPathEnabled,
                         lockoutSecondsProvider = { SessionManager.getRemainingLockoutSeconds(targetPackage) },
                         lockoutTotalSecondsProvider = {
                             (SessionManager.getRateLimitState(targetPackage) as? RateLimitState.LockedOut)?.totalPenaltySeconds ?: 0
@@ -180,7 +191,7 @@ class LockActivity : FragmentActivity() {
                         attemptsUntilLockoutProvider = { SessionManager.getAttemptsUntilLockout(targetPackage) },
                         onUnlockSuccess = {
                             if (canUseBiometrics(prefs)) {
-                                showBiometricPrompt()
+                                showBiometricPrompt(prefs.lockType)
                             }
                         },
                         onPinSubmitted = { pin ->
@@ -231,12 +242,12 @@ class LockActivity : FragmentActivity() {
         lifecycleScope.launch {
             val prefs = repository.preferences.first()
             if (canUseBiometrics(prefs)) {
-                showBiometricPrompt()
+                showBiometricPrompt(prefs.lockType)
             }
         }
     }
 
-    private fun showBiometricPrompt() {
+    private fun showBiometricPrompt(lockType: LockType = LockType.PIN) {
         if (SessionManager.isLockedOut(targetPackage)) {
             return
         }
@@ -299,10 +310,15 @@ class LockActivity : FragmentActivity() {
         )
         activeBiometricPrompt = biometricPrompt
 
+        val negativeText = if (lockType == LockType.PATTERN) {
+            getString(R.string.lock_biometric_use_pattern)
+        } else {
+            getString(R.string.lock_biometric_use_pin)
+        }
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
             .setTitle(getString(R.string.lock_biometric_title_app, appName))
             .setSubtitle(getString(R.string.lock_subtitle_biometric))
-            .setNegativeButtonText(getString(R.string.lock_biometric_use_pin))
+            .setNegativeButtonText(negativeText)
             .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
             .build()
 

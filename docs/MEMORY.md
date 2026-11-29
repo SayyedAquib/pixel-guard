@@ -1,10 +1,10 @@
 # Project Memory
 
 ## Current Status
-- **App Status**: Fully functional on **Compose Material 3 `1.5.0`** (`composeBom = "2026.11.01"`, `AGP 9.5.3`, `Kotlin 2.3.20`, `Gradle 9.6.0`, `compileSdk 37.1`) with minimalist interface subtraction (ADR 068) and full security/lifecycle hardening (ADR 069) applied, passing **220/220** tests across **18** suites, passing `lintDebug` (`0` errors), and signed release APK built (`app-release.apk`, `5.72 MB` / `5,995,656` bytes).
+- **App Status**: Fully functional on **Compose Material 3 `1.5.0`** (`composeBom = "2026.11.01"`, `AGP 9.5.3`, `Kotlin 2.3.20`, `Gradle 9.6.0`, `compileSdk 37.1`) with minimalist interface subtraction (ADR 068), security/lifecycle hardening (ADR 069), and switchable 3×3 Pattern Lock (ADR 070) applied, passing **238/238** tests across **19** suites, passing `lintDebug` (`0` errors), and signed release APK built (`app-release.apk`, `5.76 MB` / `6,040,400` bytes).
 - **Display Status**: Native Pixel 9 LTPO Actua Smooth Display enabled (dynamic 1Hz–120Hz VRR pacing, saving battery when static and boosting to 120Hz during touch/scroll).
 - **Battery & Thermal Footprint**: Ultra-low CPU wakeups (`UsageStatsManager` adaptive 200ms active / 350ms steady-state polling on `Dispatchers.Default`, Main-thread dispatch only on package transition or active interception, screen-off monitoring suspension, Camera ISP 10s monotonic cooldown).
-- **Biometric Status**: Zero-tap Pixel 9 ultrasonic fingerprint / Face Unlock prompts automatically on locked app open with custom Master PIN fallback.
+- **Biometric Status**: Zero-tap Pixel 9 ultrasonic fingerprint / Face Unlock prompts automatically on locked app open with custom 6-digit Passcode (`LockType.PIN`) or 3×3 Pattern (`LockType.PATTERN`) fallback.
 
 ## Recently Completed
 1. **120Hz Smooth Scrolling Pipeline**: Pre-rasterized app icons into 120x120 Bitmaps on `Dispatchers.IO`, locked display mode to 120Hz via `preferredDisplayModeId`, marked `AppItem` as `@Immutable`, and memoized category counts & health stats.
@@ -527,8 +527,14 @@
         - **P1 Auth, Permissions & Lifecycle**: Added reactive `SessionManager.lockoutVersion`, split `resetPackageAttempts()` vs `resetGlobalAttempts()`, and re-checked `!isLockedOut` inside biometric success callbacks (`LockActivity` & `MainActivity`); added `POST_NOTIFICATIONS` + listener state to `SystemPermissionChecker`; declared `HIDE_OVERLAY_WINDOWS` in `AndroidManifest.xml`; replaced `3000L` timing checks in `LockActivity` with explicit `hasUnlockedThisSession` and added `ACTION_PAUSE_REQUEST` handling to `onNewIntent()`.
         - **P2/P3 Correctness, Concurrency & Polish**: Added atomic `PreferencesDataStore.updatePreferences(transform)` across ViewModel/repository mutations; moved all intruder record IO onto `Dispatchers.IO` under `intruderMutex`; tracked self-cancellations + `"pg_masked_"` tag namespace in `NotificationShieldService`; fixed reactive `decoyDismissed` and `lockoutTotalSecondsProvider` in `LockOverlayScreen`; retained `gateState` & `lastBackgroundStopTimestamp` in `MainViewModel` across config changes; fixed `exportEncryptedDiagnostics` notification shield reporting & recovery key validation; surfaced weak-PIN errors in `setMasterPin`; updated `SilentCameraCapture` to monotonic cooldown + `computeJpegOrientation`; removed dead `isForegroundServiceEnabled` flag; externalized remaining lock-screen strings.
         - **Verification**: `testDebugUnitTest` passed **220 / 220** tests across **18** suites (`0` failures, `0` skipped), `lintDebug` exited `0`, and `assembleRelease` built `app-release.apk` (**5.72 MB** / `5,995,656` bytes). Installed (`adb install -r -d`) and launched (`MainActivity`, PID `1754`) on Pixel 9 (`53201VDAQ00067`).
+    21. **Switchable 3×3 Pattern Lock Option (ADR 070)**:
+        - **Domain, Storage & Crypto**: Added `PatternUtils` (canonical `'0'..'8'` validation, 4–9 nodes, colinear midpoint auto-connect), `isHidePatternPathEnabled` in `LockPreferences`/`PreferencesDataStore`/`SecuritySnapshotManager`, and atomic `setCredential(lockType, secret)` + `saveCredentialWithRecovery(...)` in `AppLockRepositoryImpl`/`FakeAppLockRepository`/`MainViewModel`.
+        - **Reusable Canvas & Lock Screen**: Built `PatternLockGrid.kt` with scroll/sheet pointer isolation (`awaitEachGesture`), stealth mode (`isHidePath`), dot haptics, and expressive animations; integrated `LockType.PATTERN` into `LockOverlayScreen` (ignoring `< 4`-dot accidental drags without lockout/selfie penalties), `LockActivity` (snapshot-seeded initial prefs + `"Use Pattern"` biometric prompt button), and `MainActivity` self-lock.
+        - **Onboarding, Settings & Dashboard**: Added Passcode/Pattern toggle + 2-step setup in `OnboardingScreen`, unified Unlock Method & `ChangeCredentialSheetContent` modal flow + contextual `Scramble Keypad` / `Hide Pattern Path` swap + Night Lockdown copy in `SettingsScreen`, and dynamic `"Pattern ›"` / `"Always Ask for Pattern"` copy in `MainScreen`.
+        - **Verification**: Expanded suite to **238 / 238** passing tests across **19** suites (`0` failures, `0` skipped), `lintDebug` passed with **0 errors**, and signed release APK compiled (`app-release.apk`, **5.76 MB** / `6,040,400` bytes). Installed (`adb install -r -d`) and launched `MainActivity` cleanly on connected Pixel 9 via ADB.
 
 ## Next Steps
+- Smoke-test Pattern Lock onboarding, Settings method switching, and stealth mode on device.
 - Upload verified `app-release.apk` to Google Play Console with FGS `specialUse` justification from `docs/STORE_SUBMISSION.md`.
 - Host `docs/PRIVACY_POLICY.md` on public URL (e.g. GitHub Pages) and link in Play Console.
 
@@ -540,9 +546,9 @@
 
 ## Session Handoff
 - Repository state:
-  - Unit & Compose UI Tests: **220** tests passing across **18** test suites (`0` failures, `0` skipped).
-  - Lint: `.\gradlew.bat lintDebug` passes with exit code **0**.
+  - Unit & Compose UI Tests: **238** tests passing across **19** test suites (`0` failures, `0` skipped).
+  - Lint: `.\gradlew.bat lintDebug` passes with **0 errors** (exit code **0**).
   - Instrumented Test Baseline: `KeyStoreInstrumentedTest.kt` in `app/src/androidTest/`.
-  - Production Build: Signed minified release binary compiled via R8 (`app\build\outputs\apk\release\app-release.apk`, **5.72 MB** / `5,995,656` bytes).
+  - Production Build: Signed minified release binary compiled via R8 (`app\build\outputs\apk\release\app-release.apk`, **5.76 MB** / `6,040,400` bytes).
   - Zero cloud leakage, zero hardcoded secrets, zero ephemeral clutter in workspace root.
 

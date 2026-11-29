@@ -43,12 +43,16 @@ import com.pixelguard.applock.ui.theme.PixelGuardIcons
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalToggleButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.Scaffold
@@ -57,6 +61,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.material3.nonInteractiveScrollbar
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -91,7 +96,10 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.pixelguard.applock.data.local.CryptoManager
+import com.pixelguard.applock.data.model.LockType
+import com.pixelguard.applock.ui.common.PatternLockGrid
 import com.pixelguard.applock.ui.main.MainViewModel
+import com.pixelguard.applock.ui.theme.semanticColors
 
 private const val MASTER_PIN_LENGTH = 6
 
@@ -321,7 +329,15 @@ fun OnboardingScreen(
             val confirmPinState = rememberTextFieldState()
             val newPin = newPinState.text.toString()
             val confirmPin = confirmPinState.text.toString()
+            var selectedLockType by remember { mutableStateOf(LockType.PIN) }
             var pinError by remember { mutableStateOf<String?>(null) }
+            var firstPattern by remember { mutableStateOf<String?>(null) }
+            var confirmedPattern by remember { mutableStateOf<String?>(null) }
+            var patternError by remember { mutableStateOf<String?>(null) }
+            var isPatternErrorVisible by remember { mutableStateOf(false) }
+            var patternResetKey by remember { mutableStateOf(0) }
+            val coroutineScope = rememberCoroutineScope()
+            val prefs by viewModel.preferences.collectAsState()
             val digitsOnlyMasterPin = remember {
                 InputTransformation {
                     if (length > MASTER_PIN_LENGTH || (0 until length).any { !charAt(it).isDigit() }) {
@@ -367,13 +383,74 @@ fun OnboardingScreen(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    text = stringResource(R.string.onboarding_step2_title),
+                                    text = stringResource(
+                                        if (selectedLockType == LockType.PATTERN) R.string.onboarding_step2_pattern_title
+                                        else R.string.onboarding_step2_title
+                                    ),
                                     style = MaterialTheme.typography.titleMediumEmphasized,
                                 )
                                 Text(
-                                    text = stringResource(R.string.onboarding_step2_desc),
+                                    text = stringResource(
+                                        if (selectedLockType == LockType.PATTERN) R.string.onboarding_step2_pattern_desc
+                                        else R.string.onboarding_step2_desc
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        val methodOptions = listOf(
+                            LockType.PIN to stringResource(R.string.onboarding_method_passcode),
+                            LockType.PATTERN to stringResource(R.string.onboarding_method_pattern)
+                        )
+                        ButtonGroup(
+                            modifier = Modifier.fillMaxWidth(),
+                            overflowIndicator = { menuState -> ButtonGroupDefaults.OverflowIndicator(menuState = menuState) },
+                            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+                        ) {
+                            methodOptions.forEachIndexed { idx, (type, label) ->
+                                customItem(
+                                    buttonGroupContent = {
+                                        val shapes = when (idx) {
+                                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                            else -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                        }
+                                        val interactionSource = remember { MutableInteractionSource() }
+                                        FilledTonalToggleButton(
+                                            checked = selectedLockType == type,
+                                            onCheckedChange = {
+                                                if (selectedLockType != type) {
+                                                    selectedLockType = type
+                                                    pinError = null
+                                                    firstPattern = null
+                                                    confirmedPattern = null
+                                                    patternError = null
+                                                    isPatternErrorVisible = false
+                                                    patternResetKey++
+                                                }
+                                            },
+                                            shapes = shapes,
+                                            interactionSource = interactionSource,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .animateWidth(interactionSource)
+                                        ) {
+                                            Text(text = label, style = MaterialTheme.typography.labelLargeEmphasized)
+                                        }
+                                    },
+                                    menuContent = { state ->
+                                        androidx.compose.material3.DropdownMenuItem(
+                                            text = { Text(label) },
+                                            shape = if (idx == 0) MenuDefaults.leadingItemShape else MenuDefaults.trailingItemShape,
+                                            onClick = {
+                                                state.dismiss()
+                                                selectedLockType = type
+                                            }
+                                        )
+                                    }
                                 )
                             }
                         }
@@ -381,81 +458,192 @@ fun OnboardingScreen(
                         Spacer(modifier = Modifier.height(16.dp))
 
                         val focusManager = LocalFocusManager.current
-                        val pinWeakMessage = stringResource(R.string.onboarding_pin_weak)
-                        val pinMismatchMessage = stringResource(R.string.onboarding_pin_mismatch)
+                        if (selectedLockType == LockType.PIN) {
+                            val pinWeakMessage = stringResource(R.string.onboarding_pin_weak)
+                            val pinMismatchMessage = stringResource(R.string.onboarding_pin_mismatch)
 
-                        fun submitPin() {
-                            focusManager.clearFocus()
-                            if (newPin.length != MASTER_PIN_LENGTH) {
-                                pinError = pinWeakMessage
-                            } else if (CryptoManager.isWeakPin(newPin)) {
-                                pinError = pinWeakMessage
-                            } else if (newPin != confirmPin) {
-                                pinError = pinMismatchMessage
-                            } else {
-                                viewModel.setMasterPin(
-                                    pin = newPin,
-                                    onError = { err -> pinError = err },
-                                    onComplete = { recoveryCode ->
-                                        generatedRecoveryCode = recoveryCode
-                                    }
+                            fun submitPin() {
+                                focusManager.clearFocus()
+                                if (newPin.length != MASTER_PIN_LENGTH) {
+                                    pinError = pinWeakMessage
+                                } else if (CryptoManager.isWeakPin(newPin)) {
+                                    pinError = pinWeakMessage
+                                } else if (newPin != confirmPin) {
+                                    pinError = pinMismatchMessage
+                                } else {
+                                    viewModel.setMasterPin(
+                                        pin = newPin,
+                                        onError = { err -> pinError = err },
+                                        onComplete = { recoveryCode ->
+                                            generatedRecoveryCode = recoveryCode
+                                        }
+                                    )
+                                }
+                            }
+
+                            OutlinedSecureTextField(
+                                state = newPinState,
+                                label = { Text(stringResource(R.string.onboarding_enter_pin_label)) },
+                                inputTransformation = digitsOnlyMasterPin,
+                                textObfuscationMode = TextObfuscationMode.Hidden,
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.NumberPassword,
+                                    imeAction = ImeAction.Next
+                                ),
+                                onKeyboardAction = { focusManager.moveFocus(FocusDirection.Down) },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = MaterialTheme.shapes.medium
+                            )
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            OutlinedSecureTextField(
+                                state = confirmPinState,
+                                label = { Text(stringResource(R.string.onboarding_confirm_pin_label)) },
+                                inputTransformation = digitsOnlyMasterPin,
+                                textObfuscationMode = TextObfuscationMode.Hidden,
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.NumberPassword,
+                                    imeAction = ImeAction.Done
+                                ),
+                                onKeyboardAction = { submitPin() },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = MaterialTheme.shapes.medium
+                            )
+
+                            pinError?.let { err ->
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = err,
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodySmall
                                 )
                             }
-                        }
 
-                        OutlinedSecureTextField(
-                            state = newPinState,
-                            label = { Text(stringResource(R.string.onboarding_enter_pin_label)) },
-                            inputTransformation = digitsOnlyMasterPin,
-                            textObfuscationMode = TextObfuscationMode.Hidden,
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.NumberPassword,
-                                imeAction = ImeAction.Next
-                            ),
-                            onKeyboardAction = { focusManager.moveFocus(FocusDirection.Down) },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = MaterialTheme.shapes.medium
-                        )
+                            Spacer(modifier = Modifier.height(18.dp))
 
-                        Spacer(modifier = Modifier.height(12.dp))
+                            Button(
+                                onClick = { submitPin() },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp),
+                                shapes = ButtonDefaults.shapes(),
+                                enabled = newPin.length == MASTER_PIN_LENGTH && confirmPin.length == MASTER_PIN_LENGTH
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.onboarding_btn_save_pin),
+                                    style = MaterialTheme.typography.titleSmallEmphasized
+                                )
+                            }
+                        } else {
+                            focusManager.clearFocus()
+                            val patternTooShortMsg = stringResource(R.string.onboarding_pattern_too_short)
+                            val patternMismatchMsg = stringResource(R.string.onboarding_pattern_mismatch)
+                            val patternDrawMsg = stringResource(R.string.onboarding_pattern_draw)
+                            val patternConfirmMsg = stringResource(R.string.onboarding_pattern_confirm)
+                            val patternMatchedMsg = stringResource(R.string.onboarding_pattern_matched)
 
-                        OutlinedSecureTextField(
-                            state = confirmPinState,
-                            label = { Text(stringResource(R.string.onboarding_confirm_pin_label)) },
-                            inputTransformation = digitsOnlyMasterPin,
-                            textObfuscationMode = TextObfuscationMode.Hidden,
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.NumberPassword,
-                                imeAction = ImeAction.Done
-                            ),
-                            onKeyboardAction = { submitPin() },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = MaterialTheme.shapes.medium
-                        )
+                            val statusText = when {
+                                patternError != null -> patternError!!
+                                confirmedPattern != null -> patternMatchedMsg
+                                firstPattern != null -> patternConfirmMsg
+                                else -> patternDrawMsg
+                            }
+                            val statusColor = when {
+                                patternError != null -> MaterialTheme.colorScheme.error
+                                confirmedPattern != null -> MaterialTheme.semanticColors.success
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
 
-                        pinError?.let { err ->
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = err,
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = statusText,
+                                    style = MaterialTheme.typography.bodyMediumEmphasized,
+                                    color = statusColor,
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                                PatternLockGrid(
+                                    maxSize = 236.dp,
+                                    enabled = confirmedPattern == null,
+                                    isHapticsEnabled = prefs.isHapticsEnabled,
+                                    isAnimationsEnabled = prefs.isAnimationsEnabled,
+                                    isError = isPatternErrorVisible,
+                                    isSuccess = confirmedPattern != null,
+                                    resetKey = patternResetKey,
+                                    onPatternStarted = {
+                                        patternError = null
+                                        isPatternErrorVisible = false
+                                    },
+                                    onPatternTooShort = {
+                                        patternError = patternTooShortMsg
+                                        isPatternErrorVisible = false
+                                    },
+                                    onPatternCompleted = { drawn ->
+                                        if (firstPattern == null) {
+                                            firstPattern = drawn
+                                            patternError = null
+                                            patternResetKey++
+                                        } else if (drawn == firstPattern) {
+                                            confirmedPattern = drawn
+                                            patternError = null
+                                            isPatternErrorVisible = false
+                                        } else {
+                                            patternError = patternMismatchMsg
+                                            isPatternErrorVisible = true
+                                            coroutineScope.launch {
+                                                kotlinx.coroutines.delay(400L)
+                                                isPatternErrorVisible = false
+                                                patternResetKey++
+                                            }
+                                        }
+                                    }
+                                )
+                                if (firstPattern != null) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    TextButton(
+                                        onClick = {
+                                            firstPattern = null
+                                            confirmedPattern = null
+                                            patternError = null
+                                            isPatternErrorVisible = false
+                                            patternResetKey++
+                                        },
+                                        shapes = ButtonDefaults.shapes()
+                                    ) {
+                                        Text(stringResource(R.string.onboarding_btn_redraw_pattern))
+                                    }
+                                }
+                            }
 
-                        Spacer(modifier = Modifier.height(18.dp))
+                            Spacer(modifier = Modifier.height(14.dp))
 
-                        Button(
-                            onClick = { submitPin() },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp),
-                            shapes = ButtonDefaults.shapes(),
-                            enabled = newPin.length == MASTER_PIN_LENGTH && confirmPin.length == MASTER_PIN_LENGTH
-                        ) {
-                            Text(
-                                text = stringResource(R.string.onboarding_btn_save_pin),
-                                style = MaterialTheme.typography.titleSmallEmphasized
-                            )
+                            Button(
+                                onClick = {
+                                    val finalPattern = confirmedPattern ?: return@Button
+                                    viewModel.setMasterCredential(
+                                        lockType = LockType.PATTERN,
+                                        secret = finalPattern,
+                                        onError = { err -> patternError = err },
+                                        onComplete = { recoveryCode ->
+                                            generatedRecoveryCode = recoveryCode
+                                        }
+                                    )
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp),
+                                shapes = ButtonDefaults.shapes(),
+                                enabled = confirmedPattern != null
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.onboarding_btn_save_pattern),
+                                    style = MaterialTheme.typography.titleSmallEmphasized
+                                )
+                            }
                         }
                     }
                 }

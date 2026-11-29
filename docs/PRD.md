@@ -28,7 +28,7 @@ Standard third-party Android app lockers suffer from four fatal flaws on modern 
 
 ## Core Features (MVP)
 1. **Banking-Safe Foreground Interception**: Adaptive background polling loop with `UsageStatsManager` (`PACKAGE_USAGE_STATS`) and `SYSTEM_ALERT_WINDOW`.
-2. **Hardware Biometrics & Dual-Layer PIN**: Seamless Pixel 9 ultrasonic fingerprint / Face Unlock auto-prompt on app launch with graceful fallback to a 6-digit master PIN.
+2. **Hardware Biometrics & Switchable Passcode / Pattern**: Seamless Pixel 9 ultrasonic fingerprint / Face Unlock auto-prompt on app launch with graceful fallback to either a 6-digit master passcode (`LockType.PIN`) or a 3×3 unlock pattern (`LockType.PATTERN`, min 4 dots with optional stealth path hiding).
 3. **120Hz Smooth Display Pipeline**: Pre-rasterized 120x120 ARGB_8888 icons on `Dispatchers.IO`, Compose stability annotations (`@Immutable`), and LTPO variable refresh rate.
 4. **App-Themed Material You Theming**: Radial ambient glow and pulse rings dynamically extracting and adapting to the locked app's signature colors (WhatsApp green, YouTube ruby, Instagram magenta, etc.).
 5. **Contextual Category Batch Controls**: 1-tap "Lock All" / "Unlock All" buttons appearing upon category filter selection (Financial, Social, Sensitive, System).
@@ -40,10 +40,10 @@ Standard third-party Android app lockers suffer from four fatal flaws on modern 
 11. **Modern Sideload Onboarding**: Interactive permission setup clearly demarcating 2 Required permissions (App Detection / Usage Access, Display Over Other Apps) and 1 Optional (Notification Shield).
 
 ## User Flows
-- **Initial Setup**: Install APK ➔ Launch Pixel Guard ➔ Review Required vs Optional permissions ➔ Enable App Detection (Usage Access) & Display Over Other Apps ➔ Set 6-digit Master PIN ➔ Main Dashboard unlocked.
+- **Initial Setup**: Install APK ➔ Launch Pixel Guard ➔ Review Required vs Optional permissions ➔ Enable App Detection (Usage Access) & Display Over Other Apps ➔ Set 6-digit Master Passcode or 3×3 Pattern ➔ Main Dashboard unlocked.
 - **Protecting Apps**: Open Dashboard ➔ Tap category chip (e.g., Financial) ➔ Tap "Lock All" on the Category Action Strip ➔ Status indicator updates to protected.
 - **Unlocking an App**: Tap WhatsApp on Home screen ➔ Pixel Guard intercept activates ➔ Biometric prompt appears automatically ➔ Touch ultrasonic fingerprint sensor ➔ Overlay dismisses smoothly into WhatsApp.
-- **Fallback PIN Entry**: Biometrics fail or user taps "Use PIN" ➔ User enters custom 6-digit PIN on glassmorphic keypad ➔ App unlocks.
+- **Fallback Passcode / Pattern Entry**: Biometrics fail or user taps "Use PIN" / "Use Pattern" ➔ User enters custom 6-digit Passcode on glassmorphic keypad or draws 3×3 Pattern ➔ App unlocks.
 - **Intruder Detection**: Snooper enters wrong PIN 3 times ➔ Front camera silently takes photo without flash ➔ Photo logged in Intruder Records with timestamp.
 
 ## Future Features (Roadmap)

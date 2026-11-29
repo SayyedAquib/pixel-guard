@@ -102,7 +102,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
 import com.pixelguard.applock.R
 import androidx.core.graphics.drawable.toBitmap
+import com.pixelguard.applock.data.model.LockType
 import com.pixelguard.applock.ui.common.HapticManager
+import com.pixelguard.applock.ui.common.PatternLockGrid
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -127,6 +129,8 @@ fun LockOverlayScreen(
     isAnimationsEnabled: Boolean = true,
     isDynamicThemingEnabled: Boolean = true,
     isScramblePinEnabled: Boolean = false,
+    lockType: LockType = LockType.PIN,
+    isHidePatternPathEnabled: Boolean = false,
     lockoutSecondsProvider: () -> Int = { 0 },
     lockoutTotalSecondsProvider: () -> Int = { 0 },
     attemptsUntilLockoutProvider: () -> Int = { 5 },
@@ -138,6 +142,9 @@ fun LockOverlayScreen(
     val showDecoy = isDecoyEnabled && !decoyDismissed
     var pinInput by remember { mutableStateOf("") }
     var scrambleKey by remember { mutableStateOf(0) }
+    var patternResetKey by remember { mutableStateOf(0) }
+    var patternFeedbackMsg by remember { mutableStateOf<String?>(null) }
+    var isPatternErrorVisible by remember { mutableStateOf(false) }
     var currentLockout by remember { mutableStateOf(lockoutSecondsProvider()) }
     var attemptsUntilLockout by remember { mutableStateOf(attemptsUntilLockoutProvider()) }
     var localState by remember { mutableStateOf<LockVerificationState?>(null) }
@@ -151,6 +158,15 @@ fun LockOverlayScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val hapticManager = remember(context) { HapticManager(context) }
+    val wrongPatternMsg = stringResource(R.string.lock_pattern_wrong)
+    val tooShortPatternMsg = stringResource(R.string.lock_pattern_too_short)
+
+    LaunchedEffect(lockType) {
+        pinInput = ""
+        patternFeedbackMsg = null
+        isPatternErrorVisible = false
+        patternResetKey++
+    }
 
     LaunchedEffect(currentLockout) {
         while (currentLockout > 0) {
@@ -167,26 +183,45 @@ fun LockOverlayScreen(
             LockVerificationState.Success -> {
                 currentLockout = 0
                 pinInput = ""
+                patternFeedbackMsg = null
+                isPatternErrorVisible = false
             }
             LockVerificationState.Failed -> {
                 val lockout = lockoutSecondsProvider()
                 currentLockout = lockout
                 attemptsUntilLockout = attemptsUntilLockoutProvider()
-                if (isAnimationsEnabled) {
-                    launch { dotErrorAnim.animateTo(1f, tween(60)) }
-                    shakeOffset.animateTo(22f, tween(45))
-                    shakeOffset.animateTo(-22f, tween(45))
-                    shakeOffset.animateTo(14f, tween(45))
-                    shakeOffset.animateTo(-14f, tween(45))
-                    shakeOffset.animateTo(0f, tween(45))
-                    dotFadeAnim.animateTo(0f, tween(120))
+                if (lockType == LockType.PATTERN) {
+                    isPatternErrorVisible = true
+                    patternFeedbackMsg = wrongPatternMsg
+                    if (isAnimationsEnabled) {
+                        shakeOffset.animateTo(22f, tween(45))
+                        shakeOffset.animateTo(-22f, tween(45))
+                        shakeOffset.animateTo(14f, tween(45))
+                        shakeOffset.animateTo(-14f, tween(45))
+                        shakeOffset.animateTo(0f, tween(45))
+                        delay(120L)
+                    } else {
+                        delay(200L)
+                    }
+                    isPatternErrorVisible = false
+                    patternResetKey++
+                } else {
+                    if (isAnimationsEnabled) {
+                        launch { dotErrorAnim.animateTo(1f, tween(60)) }
+                        shakeOffset.animateTo(22f, tween(45))
+                        shakeOffset.animateTo(-22f, tween(45))
+                        shakeOffset.animateTo(14f, tween(45))
+                        shakeOffset.animateTo(-14f, tween(45))
+                        shakeOffset.animateTo(0f, tween(45))
+                        dotFadeAnim.animateTo(0f, tween(120))
+                    }
+                    pinInput = ""
+                    if (isScramblePinEnabled) {
+                        scrambleKey++
+                    }
+                    dotErrorAnim.snapTo(0f)
+                    dotFadeAnim.snapTo(1f)
                 }
-                pinInput = ""
-                if (isScramblePinEnabled) {
-                    scrambleKey++
-                }
-                dotErrorAnim.snapTo(0f)
-                dotFadeAnim.snapTo(1f)
             }
             LockVerificationState.Idle -> {}
         }
@@ -578,75 +613,88 @@ fun LockOverlayScreen(
                             }
                         }
 
-                        // PIN Dots with Shake, Error Morph and Spring-Loaded Bounce & Liquid Ripple
-                        val errorRed = MaterialTheme.colorScheme.error
-                        val activeDotColor = lerp(brandColor, errorRed, dotErrorAnim.value)
-                        val activeAlpha = dotFadeAnim.value
+                        if (lockType == LockType.PIN) {
+                            // PIN Dots with Shake, Error Morph and Spring-Loaded Bounce & Liquid Ripple
+                            val errorRed = MaterialTheme.colorScheme.error
+                            val activeDotColor = lerp(brandColor, errorRed, dotErrorAnim.value)
+                            val activeAlpha = dotFadeAnim.value
 
-                        Row(
-                            modifier = Modifier.offset { IntOffset(shakeOffset.value.roundToInt(), 0) },
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            repeat(6) { index ->
-                                val isFilled = index < pinInput.length
-                                val dotScale by animateFloatAsState(
-                                    targetValue = if (isFilled) 1.25f else 1.0f,
-                                    animationSpec = if (isAnimationsEnabled) {
-                                        MaterialTheme.motionScheme.defaultSpatialSpec()
-                                    } else {
-                                        snap()
-                                    },
-                                    label = "pin_dot_bounce_$index"
-                                )
-                                val rippleScale by animateFloatAsState(
-                                    targetValue = if (isFilled) 1.6f else 1.0f,
-                                    animationSpec = if (isAnimationsEnabled) MaterialTheme.motionScheme.slowSpatialSpec() else snap(),
-                                    label = "pin_dot_ripple_$index"
-                                )
+                            Row(
+                                modifier = Modifier.offset { IntOffset(shakeOffset.value.roundToInt(), 0) },
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                repeat(6) { index ->
+                                    val isFilled = index < pinInput.length
+                                    val dotScale by animateFloatAsState(
+                                        targetValue = if (isFilled) 1.25f else 1.0f,
+                                        animationSpec = if (isAnimationsEnabled) {
+                                            MaterialTheme.motionScheme.defaultSpatialSpec()
+                                        } else {
+                                            snap()
+                                        },
+                                        label = "pin_dot_bounce_$index"
+                                    )
+                                    val rippleScale by animateFloatAsState(
+                                        targetValue = if (isFilled) 1.6f else 1.0f,
+                                        animationSpec = if (isAnimationsEnabled) MaterialTheme.motionScheme.slowSpatialSpec() else snap(),
+                                        label = "pin_dot_ripple_$index"
+                                    )
 
-                                Box(
-                                    modifier = Modifier.size(24.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (isFilled && isAnimationsEnabled) {
+                                    Box(
+                                        modifier = Modifier.size(24.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (isFilled && isAnimationsEnabled) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(16.dp)
+                                                    .graphicsLayer {
+                                                        scaleX = rippleScale
+                                                        scaleY = rippleScale
+                                                        alpha = (0.35f * activeAlpha).coerceIn(0f, 1f)
+                                                    }
+                                                    .clip(CircleShape)
+                                                    .background(activeDotColor)
+                                            )
+                                        }
+
                                         Box(
                                             modifier = Modifier
                                                 .size(16.dp)
                                                 .graphicsLayer {
-                                                    scaleX = rippleScale
-                                                    scaleY = rippleScale
-                                                    alpha = (0.35f * activeAlpha).coerceIn(0f, 1f)
+                                                    scaleX = dotScale
+                                                    scaleY = dotScale
+                                                    alpha = activeAlpha
                                                 }
                                                 .clip(CircleShape)
-                                                .background(activeDotColor)
+                                                .background(
+                                                    if (isFilled) activeDotColor
+                                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f * activeAlpha)
+                                                )
+                                                .then(
+                                                    if (!isFilled) Modifier.border(1.dp, activeDotColor.copy(alpha = 0.4f * activeAlpha), CircleShape)
+                                                    else Modifier
+                                                )
                                         )
                                     }
-
-                                    Box(
-                                        modifier = Modifier
-                                            .size(16.dp)
-                                            .graphicsLayer {
-                                                scaleX = dotScale
-                                                scaleY = dotScale
-                                                alpha = activeAlpha
-                                            }
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (isFilled) activeDotColor
-                                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f * activeAlpha)
-                                            )
-                                            .then(
-                                                if (!isFilled) Modifier.border(1.dp, activeDotColor.copy(alpha = 0.4f * activeAlpha), CircleShape)
-                                                else Modifier
-                                            )
-                                    )
                                 }
                             }
+                        } else {
+                            Text(
+                                text = patternFeedbackMsg ?: stringResource(R.string.lock_pattern_prompt),
+                                style = MaterialTheme.typography.bodyMediumEmphasized,
+                                color = if (patternFeedbackMsg != null) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
                         }
                     }
                 }
 
+                if (lockType == LockType.PIN) {
                 // Glassmorphic Numeric Keypad with Elastic Shape-Morphing
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -849,6 +897,106 @@ fun LockOverlayScreen(
                                         }
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+                } else {
+                    // 3x3 Expressive Pattern Lock Grid + Biometric Action
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(20.dp)
+                    ) {
+                        PatternLockGrid(
+                            modifier = Modifier.offset { IntOffset(shakeOffset.value.roundToInt(), 0) },
+                            maxSize = 276.dp,
+                            enabled = !isKeypadDisabled,
+                            isHidePath = isHidePatternPathEnabled,
+                            isHapticsEnabled = isHapticsEnabled,
+                            isAnimationsEnabled = isAnimationsEnabled,
+                            isError = isPatternErrorVisible,
+                            isSuccess = isUnlocked,
+                            resetKey = patternResetKey,
+                            accentColor = brandColor,
+                            onPatternStarted = {
+                                patternFeedbackMsg = null
+                                isPatternErrorVisible = false
+                            },
+                            onPatternTooShort = {
+                                hapticManager.authFailed(isHapticsEnabled)
+                                patternFeedbackMsg = tooShortPatternMsg
+                                isPatternErrorVisible = false
+                            },
+                            onPatternCompleted = { pattern ->
+                                localState = LockVerificationState.Verifying
+                                onPinSubmitted(pattern)
+                                if (verificationState == LockVerificationState.Idle) {
+                                    scope.launch {
+                                        kotlinx.coroutines.delay(600L)
+                                        if (isVerifying && verificationState == LockVerificationState.Idle) {
+                                            val lockout = lockoutSecondsProvider()
+                                            currentLockout = lockout
+                                            attemptsUntilLockout = attemptsUntilLockoutProvider()
+                                            isPatternErrorVisible = true
+                                            patternFeedbackMsg = wrongPatternMsg
+                                            if (isAnimationsEnabled) {
+                                                shakeOffset.animateTo(22f, tween(45))
+                                                shakeOffset.animateTo(-22f, tween(45))
+                                                shakeOffset.animateTo(14f, tween(45))
+                                                shakeOffset.animateTo(-14f, tween(45))
+                                                shakeOffset.animateTo(0f, tween(45))
+                                                delay(120L)
+                                            }
+                                            isPatternErrorVisible = false
+                                            patternResetKey++
+                                            localState = null
+                                        }
+                                    }
+                                }
+                            }
+                        )
+
+                        if (isBiometricEnabled) {
+                            val bioInteraction = remember { MutableInteractionSource() }
+                            val isBioPressed by bioInteraction.collectIsPressedAsState()
+                            val bioScale by animateFloatAsState(
+                                targetValue = if (isBioPressed && isAnimationsEnabled) 0.88f else 1.0f,
+                                animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                                label = "pattern_bio_scale"
+                            )
+                            FilledTonalIconButton(
+                                onClick = {
+                                    if (!isKeypadDisabled) {
+                                        hapticManager.tapClick(isHapticsEnabled)
+                                        onUnlockSuccess()
+                                    }
+                                },
+                                enabled = !isKeypadDisabled,
+                                interactionSource = bioInteraction,
+                                shapes = IconButtonDefaults.shapes(
+                                    shape = CircleShape,
+                                    pressedShape = MaterialTheme.shapes.large
+                                ),
+                                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(
+                                        alpha = if (isKeypadDisabled) 0.18f else if (isBioPressed) 0.65f else 0.42f
+                                    ),
+                                    disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.18f)
+                                ),
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .graphicsLayer {
+                                        scaleX = bioScale
+                                        scaleY = bioScale
+                                    }
+                            ) {
+                                Icon(
+                                    painter = PixelGuardIcons.Outlined.Fingerprint,
+                                    contentDescription = stringResource(R.string.lock_biometrics_cd),
+                                    tint = brandColor,
+                                    modifier = Modifier.size(32.dp)
+                                )
                             }
                         }
                     }

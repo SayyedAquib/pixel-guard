@@ -4,8 +4,10 @@ import com.pixelguard.applock.data.model.AppCategory
 import com.pixelguard.applock.data.model.AppItem
 import com.pixelguard.applock.data.model.IntruderRecord
 import com.pixelguard.applock.data.model.LockPreferences
+import com.pixelguard.applock.data.model.LockType
 import com.pixelguard.applock.data.model.getAppTags
 import com.pixelguard.applock.data.model.getUserCustomTags
+import com.pixelguard.applock.domain.usecase.PatternUtils
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -79,6 +81,17 @@ class FakeAppLockRepository(
     override suspend fun setPin(newPin: String): String {
         storedPin = newPin
         storedRecoveryCode = "ABCD-EFGH-JKLM-NPQR"
+        _hasPinSetFlow.value = true
+        return storedRecoveryCode!!
+    }
+
+    override suspend fun setCredential(lockType: LockType, secret: String): String {
+        if (lockType == LockType.PATTERN && !PatternUtils.isValidPattern(secret)) {
+            throw IllegalArgumentException("Invalid unlock pattern: connect at least 4 distinct dots")
+        }
+        storedPin = secret
+        storedRecoveryCode = "ABCD-EFGH-JKLM-NPQR"
+        _preferences.value = _preferences.value.copy(lockType = lockType)
         _hasPinSetFlow.value = true
         return storedRecoveryCode!!
     }

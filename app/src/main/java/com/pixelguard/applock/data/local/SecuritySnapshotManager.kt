@@ -1,6 +1,7 @@
 package com.pixelguard.applock.data.local
 
 import android.content.Context
+import com.pixelguard.applock.data.model.LockType
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -18,7 +19,9 @@ data class SecuritySnapshot(
     val isPerAppGraceEnabled: Boolean = true,
     val appGracePeriodsJson: String = "{}",
     val isNotificationShieldEnabled: Boolean = true,
-    val notificationExemptPackagesJson: String = "[]"
+    val notificationExemptPackagesJson: String = "[]",
+    val lockType: LockType = LockType.PIN,
+    val isHidePatternPathEnabled: Boolean = false
 )
 
 object SecuritySnapshotManager {
@@ -35,6 +38,11 @@ object SecuritySnapshotManager {
             for (i in 0 until pkgsArray.length()) {
                 pkgs.add(pkgsArray.getString(i))
             }
+            val parsedLockType = try {
+                LockType.valueOf(json.optString("lockType", LockType.PIN.name))
+            } catch (_: Exception) {
+                LockType.PIN
+            }
             SecuritySnapshot(
                 lockedPackages = pkgs,
                 isSettingsProtected = json.optBoolean("isSettingsProtected", false),
@@ -46,7 +54,9 @@ object SecuritySnapshotManager {
                 isPerAppGraceEnabled = json.optBoolean("isPerAppGraceEnabled", true),
                 appGracePeriodsJson = json.optString("appGracePeriodsJson", "{}"),
                 isNotificationShieldEnabled = json.optBoolean("isNotificationShieldEnabled", true),
-                notificationExemptPackagesJson = json.optString("notificationExemptPackagesJson", "[]")
+                notificationExemptPackagesJson = json.optString("notificationExemptPackagesJson", "[]"),
+                lockType = parsedLockType,
+                isHidePatternPathEnabled = json.optBoolean("isHidePatternPathEnabled", false)
             )
         } catch (_: Exception) {
             null
@@ -68,6 +78,8 @@ object SecuritySnapshotManager {
                 put("appGracePeriodsJson", snapshot.appGracePeriodsJson)
                 put("isNotificationShieldEnabled", snapshot.isNotificationShieldEnabled)
                 put("notificationExemptPackagesJson", snapshot.notificationExemptPackagesJson)
+                put("lockType", snapshot.lockType.name)
+                put("isHidePatternPathEnabled", snapshot.isHidePatternPathEnabled)
             }
             tempFile = File(context.filesDir, "$SNAPSHOT_FILE.${java.util.UUID.randomUUID()}.tmp")
             val targetFile = File(context.filesDir, SNAPSHOT_FILE)

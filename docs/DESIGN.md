@@ -105,7 +105,8 @@ Defined in [`Shape.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com
 ### Forms
 - **Search Bar (`SearchBarDefaults.InputField`)**: M3 `1.5.0` `SearchBarDefaults.InputField(textFieldState, searchBarState, ...)` using synchronous `InputTransformation` sync to `MainViewModel.searchQuery`, `surfaceContainerHigh`/`surfaceContainerHighest` pill styling, leading search icon, and trailing clear `IconButton`.
 - **Numeric Keypad**: 4 rows (`1-3`, `4-6`, `7-9`, `bio/0/del`) with instant 6-digit verification.
-- **Passcode Setup Inputs**: Dual M3 `1.5.0` `OutlinedSecureTextField` inputs (`Enter 6-Digit Passcode` & `Confirm 6-Digit Passcode`) backed by `rememberTextFieldState()`, `InputTransformation` 6-digit numeric validation, `TextObfuscationMode.Hidden`, `MaterialTheme.shapes.medium`, chained `ImeAction.Next` ➔ `ImeAction.Done` keyboard navigation, wrapped in a scrollable `Modifier.imePadding()` container with automatic animated scroll-into-view behavior to prevent soft keyboard occlusion.
+- **Passcode & Pattern Setup Inputs**: Onboarding Step 2 offers a connected `ButtonGroup` (`Passcode` | `Pattern`, defaulting to `Passcode`). Passcode mode renders dual M3 `1.5.0` `OutlinedSecureTextField` inputs (`Enter 6-Digit Passcode` & `Confirm 6-Digit Passcode`) backed by `rememberTextFieldState()`, `InputTransformation` 6-digit numeric validation, `TextObfuscationMode.Hidden`, `MaterialTheme.shapes.medium`, chained `ImeAction.Next` ➔ `ImeAction.Done` keyboard navigation, wrapped in a scrollable `Modifier.imePadding()` container. Pattern mode renders the interactive 3×3 `PatternLockGrid` (`Draw -> Confirm` with `Redraw` reset).
+- **3×3 Pattern Grid (`PatternLockGrid`)**: Expressive Material 3 3×3 pattern canvas with animated active dot scale, translucent rings, `StrokeCap.Round` connecting lines, standard Android colinear midpoint auto-connect, `EFFECT_TICK` dot haptics, scroll/sheet pointer isolation (`awaitEachGesture`), and opt-in `Hide Pattern Path` stealth mode suppressing active highlights, connecting lines, and failed path red reveal.
 
 ### Cards
 - **`AppListItem`**: Card with `containerColor = surfaceVariant.copy(alpha = 0.35f)`, subtle `1dp outlineVariant` stroke on locked state, 44dp icon container, title, category, unified drill-down security capsule (`[ 🔑 PIN • $graceBadge › ]`), and trailing upright shackle spring bounce toggle (`-3dp` displacement, `0.92f` scale pulse).
@@ -228,13 +229,12 @@ Defined in [`Shape.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com
 - **One-Tap Clipboard Copy**: Outlined button with dynamic "Copied to Clipboard!" haptic state.
 - **Explicit User Commitment**: Dismissal requires tapping "I Have Saved My Recovery Key", ensuring the user acknowledges safeguarding their offline recovery credentials.
 
-### 3-Step Secure Passcode Change Sheet
-- **Modal Architecture**: Integrated inside `ChangePinSheetContent` as a dedicated bottom sheet.
-- **Three-Stage Verification Flow**:
-  1. *Step 1: Current Passcode*: Challenges the user for their existing 6-digit passcode via PBKDF2 hash verification. Prevents unauthorized passcode modification if the phone is momentarily unlocked.
-  2. *Step 2: New 6-Digit Passcode*: User enters the new passcode with real-time numeric masking and weak-PIN validation.
-  3. *Step 3: Confirm New Passcode*: Confirms matching 6-digit code with error feedback on mismatch.
-- **Visual Hygiene & Security**: All passcode inputs use M3 `1.5.0` `OutlinedSecureTextField` backed by `TextFieldState`, `InputTransformation` 6-digit numeric filtering, `TextObfuscationMode.Hidden`, `MaterialTheme.shapes.medium`, `KeyboardType.NumberPassword`, and `ImeAction.Next` / `ImeAction.Done` keyboard navigation.
+### Unified Unlock Method & Credential Change Sheet
+- **Modal Architecture**: `UnlockMethodSheetContent` and `ChangeCredentialSheetContent` (with `ChangePinSheetContent` compatibility wrapper) share a single `ModalBottomSheet` container in `SettingsScreen`.
+- **Three-Stage Verification & Switch Flow**:
+  1. *Step 1: Current Credential Challenge*: Verifies the active credential (`OutlinedSecureTextField` for `PIN` or `PatternLockGrid` for `PATTERN`) via rate-limited PBKDF2 hash verification.
+  2. *Step 2: New Credential Setup*: Enters/confirms a new 6-digit passcode (weak-PIN validated) or draws/confirms a 3×3 pattern (min 4 dots).
+  3. *Step 3: Recovery Key Rotation*: Atomically commits the credential + `LockType` and displays the rotated 16-character Recovery Key in `RecoveryKeyConfirmationDialog`.
 
 ### Intruder Selfies Hub & Evidence Quick-Action
 - **Settings Hub Action Row**: Integrated within the Privacy & Safety card. Toggling Intruder Selfies on immediately renders a "View Intruder Photos" action row with real-time unauthorized attempt counter badge, directly linking to the evidence viewer (`Destinations.INTRUDERS`).

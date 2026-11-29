@@ -103,9 +103,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.pixelguard.applock.data.model.LockType
+import com.pixelguard.applock.ui.common.PatternLockGrid
 import com.pixelguard.applock.ui.main.MainViewModel
 import com.pixelguard.applock.ui.theme.semanticColors
 import kotlinx.coroutines.CoroutineScope
@@ -126,8 +129,9 @@ fun SettingsScreen(
     ) { isGranted ->
         viewModel.updatePreference { it.copy(isIntruderSelfieEnabled = isGranted) }
     }
-    var showChangePinSheet by remember { mutableStateOf(false) }
-    var changedPinRecoveryCode by remember { mutableStateOf<String?>(null) }
+    var showUnlockMethodSheet by remember { mutableStateOf(false) }
+    var changeCredentialTargetType by remember { mutableStateOf<LockType?>(null) }
+    var changedCredentialRecoveryCode by remember { mutableStateOf<Pair<LockType, String>?>(null) }
     var showGracePeriodSheet by remember { mutableStateOf(false) }
     var showScheduleSheet by remember { mutableStateOf(false) }
     var showQuickTilePauseSheet by remember { mutableStateOf(false) }
@@ -144,7 +148,7 @@ fun SettingsScreen(
             prefs.isIntruderSelfieEnabled,
             prefs.isSettingsProtected,
             prefs.isPlayStoreProtected,
-            prefs.isScheduleEnabled || prefs.isScramblePinEnabled
+            prefs.isScheduleEnabled || prefs.isScramblePinEnabled || prefs.isHidePatternPathEnabled
         ).count { it }
     }
     val hasSecurityVulnerability = remember(prefs) {
@@ -308,10 +312,13 @@ fun SettingsScreen(
                 }
             }
 
-            // 2. Card 1: Sign-In & Passcode
+            // 2. Card 1: Sign-In & Passcode / Pattern
             SettingsCard {
                 SettingsCategoryHeader(
-                    title = stringResource(R.string.settings_section_auth),
+                    title = stringResource(
+                        if (prefs.lockType == LockType.PATTERN) R.string.settings_section_auth_pattern
+                        else R.string.settings_section_auth
+                    ),
                     iconRes = PixelGuardIcons.Drawables.Fingerprint
                 )
 
@@ -329,10 +336,13 @@ fun SettingsScreen(
                 )
 
                 SettingsActionRow(
-                    title = stringResource(R.string.settings_change_pin_title),
-                    subtitle = stringResource(R.string.settings_change_pin_desc),
-                    iconRes = PixelGuardIcons.Drawables.KeyFilled,
-                    onClick = { showChangePinSheet = true }
+                    title = stringResource(R.string.settings_unlock_method_title),
+                    subtitle = stringResource(
+                        if (prefs.lockType == LockType.PATTERN) R.string.settings_unlock_method_pattern
+                        else R.string.settings_unlock_method_pin
+                    ),
+                    iconRes = PixelGuardIcons.Drawables.EncryptedFilled,
+                    onClick = { showUnlockMethodSheet = true }
                 )
 
                 HorizontalDivider(
@@ -340,13 +350,41 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
                 )
 
-                SettingsSwitchRow(
-                    title = stringResource(R.string.settings_scramble_pin_title),
-                    subtitle = stringResource(R.string.settings_scramble_pin_desc),
-                    iconRes = PixelGuardIcons.Drawables.ShieldFilled,
-                    checked = prefs.isScramblePinEnabled,
-                    onCheckedChange = { enabled -> viewModel.updatePreference { it.copy(isScramblePinEnabled = enabled) } }
+                SettingsActionRow(
+                    title = stringResource(
+                        if (prefs.lockType == LockType.PATTERN) R.string.settings_change_pattern_title
+                        else R.string.settings_change_pin_title
+                    ),
+                    subtitle = stringResource(
+                        if (prefs.lockType == LockType.PATTERN) R.string.settings_change_pattern_desc
+                        else R.string.settings_change_pin_desc
+                    ),
+                    iconRes = PixelGuardIcons.Drawables.KeyFilled,
+                    onClick = { changeCredentialTargetType = prefs.lockType }
                 )
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 12.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                )
+
+                if (prefs.lockType == LockType.PATTERN) {
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.settings_hide_pattern_path_title),
+                        subtitle = stringResource(R.string.settings_hide_pattern_path_desc),
+                        iconRes = PixelGuardIcons.Drawables.VisibilityOffFilled,
+                        checked = prefs.isHidePatternPathEnabled,
+                        onCheckedChange = { enabled -> viewModel.updatePreference { it.copy(isHidePatternPathEnabled = enabled) } }
+                    )
+                } else {
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.settings_scramble_pin_title),
+                        subtitle = stringResource(R.string.settings_scramble_pin_desc),
+                        iconRes = PixelGuardIcons.Drawables.ShieldFilled,
+                        checked = prefs.isScramblePinEnabled,
+                        onCheckedChange = { enabled -> viewModel.updatePreference { it.copy(isScramblePinEnabled = enabled) } }
+                    )
+                }
             }
 
             // 3. Card 2: Privacy & Safety
@@ -567,11 +605,17 @@ fun SettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = stringResource(R.string.settings_night_pin_only_title),
+                                text = stringResource(
+                                    if (prefs.lockType == LockType.PATTERN) R.string.settings_night_pattern_only_title
+                                    else R.string.settings_night_pin_only_title
+                                ),
                                 style = MaterialTheme.typography.bodyMediumEmphasized
                             )
                             Text(
-                                text = stringResource(R.string.settings_night_pin_only_desc),
+                                text = stringResource(
+                                    if (prefs.lockType == LockType.PATTERN) R.string.settings_night_pattern_only_desc
+                                    else R.string.settings_night_pin_only_desc
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -668,45 +712,75 @@ fun SettingsScreen(
         }
     }
 
-    // Material 3 Modal Bottom Sheet: Change PIN
-    if (showChangePinSheet) {
+    // Material 3 Modal Bottom Sheet: Unlock Method Selector & Credential Change/Switch
+    if (showUnlockMethodSheet || changeCredentialTargetType != null) {
         val sheetState = rememberBottomSheetState(
             initialValue = SheetValue.Hidden,
             enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
         )
         ModalBottomSheet(
-            onDismissRequest = { showChangePinSheet = false },
+            onDismissRequest = {
+                showUnlockMethodSheet = false
+                changeCredentialTargetType = null
+            },
             sheetState = sheetState,
             shape = MaterialTheme.shapes.extraLarge,
             dragHandle = { BottomSheetDefaults.DragHandle() },
             containerColor = MaterialTheme.colorScheme.surface
         ) {
-            ChangePinSheetContent(
-                onDismiss = { showChangePinSheet = false },
-                onSavePin = { pin ->
-                    viewModel.setMasterPin(
-                        pin = pin,
-                        onError = { message ->
-                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                        },
-                        onComplete = { newRecoveryCode ->
-                            showChangePinSheet = false
-                            changedPinRecoveryCode = newRecoveryCode
+            val activeTargetType = changeCredentialTargetType
+            if (activeTargetType != null) {
+                ChangeCredentialSheetContent(
+                    currentLockType = prefs.lockType,
+                    targetLockType = activeTargetType,
+                    isHapticsEnabled = prefs.isHapticsEnabled,
+                    isAnimationsEnabled = prefs.isAnimationsEnabled,
+                    onDismiss = {
+                        showUnlockMethodSheet = false
+                        changeCredentialTargetType = null
+                    },
+                    onSaveCredential = { newSecret ->
+                        viewModel.setMasterCredential(
+                            lockType = activeTargetType,
+                            secret = newSecret,
+                            onError = { message ->
+                                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                            },
+                            onComplete = { newRecoveryCode ->
+                                showUnlockMethodSheet = false
+                                changeCredentialTargetType = null
+                                changedCredentialRecoveryCode = activeTargetType to newRecoveryCode
+                            }
+                        )
+                    },
+                    onVerifyCurrentCredential = { secret ->
+                        viewModel.verifyMasterPinForChange(secret)
+                    }
+                )
+            } else {
+                UnlockMethodSheetContent(
+                    currentLockType = prefs.lockType,
+                    onSelectMethod = { chosenType ->
+                        if (chosenType != prefs.lockType) {
+                            showUnlockMethodSheet = false
+                            changeCredentialTargetType = chosenType
+                        } else {
+                            showUnlockMethodSheet = false
                         }
-                    )
-                },
-                onVerifyCurrentPin = { pin ->
-                    viewModel.verifyMasterPinForChange(pin)
-                }
-            )
+                    }
+                )
+            }
         }
     }
 
-    changedPinRecoveryCode?.let { newCode ->
+    changedCredentialRecoveryCode?.let { (savedType, newCode) ->
         com.pixelguard.applock.ui.common.RecoveryKeyConfirmationDialog(
             recoveryCode = newCode,
-            description = stringResource(R.string.settings_recovery_rotated_desc),
-            onConfirmed = { changedPinRecoveryCode = null }
+            description = stringResource(
+                if (savedType == LockType.PATTERN) R.string.settings_recovery_rotated_pattern_desc
+                else R.string.settings_recovery_rotated_desc
+            ),
+            onConfirmed = { changedCredentialRecoveryCode = null }
         )
     }
 
@@ -892,10 +966,117 @@ fun SettingsScreen(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
+fun UnlockMethodSheetContent(
+    currentLockType: LockType,
+    onSelectMethod: (LockType) -> Unit
+) {
+    val options = listOf(
+        LockType.PIN to Pair(
+            stringResource(R.string.settings_unlock_method_pin),
+            "Enter a 6-digit backup passcode when biometrics are unavailable"
+        ),
+        LockType.PATTERN to Pair(
+            stringResource(R.string.settings_unlock_method_pattern),
+            "Draw a 3×3 unlock pattern connecting at least 4 dots"
+        )
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+            .padding(bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(PixelExpressiveShapes.securityCrestShape())
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = PixelGuardIcons.Filled.Encrypted,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column {
+                Text(
+                    text = stringResource(R.string.settings_unlock_method_title),
+                    style = MaterialTheme.typography.titleMediumEmphasized
+                )
+                Text(
+                    text = "Switching requires verifying your current lock and resets your recovery key",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+            options.forEachIndexed { idx, (type, details) ->
+                val (title, description) = details
+                val selected = currentLockType == type
+                SegmentedListItem(
+                    selected = selected,
+                    onClick = { onSelectMethod(type) },
+                    shapes = ListItemDefaults.shapes(),
+                    colors = ListItemDefaults.segmentedColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                    ),
+                    leadingContent = {
+                        RadioButton(selected = selected, onClick = null)
+                    },
+                    supportingContent = {
+                        Text(
+                            text = description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                ) {
+                    Text(text = title, style = MaterialTheme.typography.titleSmallEmphasized)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
 fun ChangePinSheetContent(
     onDismiss: () -> Unit,
     onSavePin: (String) -> Unit,
     onVerifyCurrentPin: (suspend (String) -> Boolean)? = null,
+    isWeakPin: (String) -> Boolean = { com.pixelguard.applock.data.local.CryptoManager.isWeakPin(it) }
+) {
+    ChangeCredentialSheetContent(
+        currentLockType = LockType.PIN,
+        targetLockType = LockType.PIN,
+        isHapticsEnabled = true,
+        isAnimationsEnabled = true,
+        onDismiss = onDismiss,
+        onSaveCredential = onSavePin,
+        onVerifyCurrentCredential = onVerifyCurrentPin,
+        isWeakPin = isWeakPin
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ChangeCredentialSheetContent(
+    currentLockType: LockType,
+    targetLockType: LockType,
+    isHapticsEnabled: Boolean = true,
+    isAnimationsEnabled: Boolean = true,
+    onDismiss: () -> Unit,
+    onSaveCredential: (String) -> Unit,
+    onVerifyCurrentCredential: (suspend (String) -> Boolean)? = null,
     isWeakPin: (String) -> Boolean = { com.pixelguard.applock.data.local.CryptoManager.isWeakPin(it) }
 ) {
     val currentPinState = rememberTextFieldState()
@@ -904,8 +1085,18 @@ fun ChangePinSheetContent(
     val currentPin = currentPinState.text.toString()
     val newPin = newPinState.text.toString()
     val confirmPin = confirmPinState.text.toString()
-    var isCurrentPinVerified by remember { mutableStateOf(onVerifyCurrentPin == null) }
+    var isCurrentVerified by remember { mutableStateOf(onVerifyCurrentCredential == null) }
+    var isVerifyingCurrent by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+
+    var verifyPatternResetKey by remember { mutableStateOf(0) }
+    var isVerifyPatternError by remember { mutableStateOf(false) }
+
+    var firstPattern by remember { mutableStateOf<String?>(null) }
+    var confirmedPattern by remember { mutableStateOf<String?>(null) }
+    var newPatternResetKey by remember { mutableStateOf(0) }
+    var isNewPatternError by remember { mutableStateOf(false) }
+
     val digitsOnlySixPin = remember {
         InputTransformation {
             if (length > 6 || (0 until length).any { !charAt(it).isDigit() }) {
@@ -915,10 +1106,26 @@ fun ChangePinSheetContent(
     }
     val scope = rememberCoroutineScope()
     val pinStepProgress by animateFloatAsState(
-        targetValue = if (!isCurrentPinVerified) 0.5f else 1.0f,
+        targetValue = if (!isCurrentVerified) 0.5f else 1.0f,
         animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "change_pin_step"
     )
+
+    val sheetTitle = when {
+        currentLockType != targetLockType -> {
+            if (targetLockType == LockType.PATTERN) "Switch to Pattern" else "Switch to Passcode"
+        }
+        targetLockType == LockType.PATTERN -> stringResource(R.string.settings_change_pattern_title)
+        else -> stringResource(R.string.settings_change_pin_title)
+    }
+
+    val sheetSubtitle = if (!isCurrentVerified) {
+        if (currentLockType == LockType.PATTERN) "Draw your current pattern to continue"
+        else "Enter current passcode to continue"
+    } else {
+        if (targetLockType == LockType.PATTERN) "Draw and confirm a new 3×3 pattern"
+        else "Enter a new 6-digit passcode"
+    }
 
     Column(
         modifier = Modifier
@@ -950,29 +1157,78 @@ fun ChangePinSheetContent(
             }
             Spacer(modifier = Modifier.width(14.dp))
             Column {
-                Text(text = "Change Passcode", style = MaterialTheme.typography.titleMediumEmphasized)
+                Text(text = sheetTitle, style = MaterialTheme.typography.titleMediumEmphasized)
                 Text(
-                    text = if (!isCurrentPinVerified) "Enter current passcode to continue" else "Enter a new 6-digit passcode",
+                    text = sheetSubtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
-        if (!isCurrentPinVerified) {
-            OutlinedSecureTextField(
-                state = currentPinState,
-                label = { Text("Current 6-Digit Passcode") },
-                inputTransformation = digitsOnlySixPin,
-                textObfuscationMode = TextObfuscationMode.Hidden,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.NumberPassword,
-                    imeAction = ImeAction.Done
-                ),
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth()
-            )
-        } else {
+        if (!isCurrentVerified) {
+            if (currentLockType == LockType.PIN) {
+                OutlinedSecureTextField(
+                    state = currentPinState,
+                    label = { Text("Current 6-Digit Passcode") },
+                    inputTransformation = digitsOnlySixPin,
+                    textObfuscationMode = TextObfuscationMode.Hidden,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.NumberPassword,
+                        imeAction = ImeAction.Done
+                    ),
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    PatternLockGrid(
+                        maxSize = 236.dp,
+                        enabled = !isVerifyingCurrent,
+                        isHapticsEnabled = isHapticsEnabled,
+                        isAnimationsEnabled = isAnimationsEnabled,
+                        isError = isVerifyPatternError,
+                        resetKey = verifyPatternResetKey,
+                        gridTestTag = "settings_verify_pattern_grid",
+                        onPatternStarted = {
+                            error = null
+                            isVerifyPatternError = false
+                        },
+                        onPatternTooShort = {
+                            error = "Connect at least 4 dots"
+                            isVerifyPatternError = false
+                        },
+                        onPatternCompleted = { drawn ->
+                            isVerifyingCurrent = true
+                            scope.launch {
+                                val isValid = onVerifyCurrentCredential?.invoke(drawn) ?: true
+                                isVerifyingCurrent = false
+                                if (isValid) {
+                                    isCurrentVerified = true
+                                    error = null
+                                } else {
+                                    val remainingLockout = com.pixelguard.applock.domain.usecase.SessionManager.getRemainingLockoutSeconds(
+                                        com.pixelguard.applock.AppLockApplication.instance.packageName
+                                    )
+                                    error = if (remainingLockout > 0) {
+                                        "Too many failed attempts. Locked out for ${remainingLockout}s"
+                                    } else {
+                                        "Current pattern is incorrect"
+                                    }
+                                    isVerifyPatternError = true
+                                    kotlinx.coroutines.delay(400L)
+                                    isVerifyPatternError = false
+                                    verifyPatternResetKey++
+                                }
+                            }
+                        }
+                    )
+                }
+            }
+        } else if (targetLockType == LockType.PIN) {
             OutlinedSecureTextField(
                 state = newPinState,
                 label = { Text("New 6-Digit Passcode") },
@@ -998,6 +1254,87 @@ fun ChangePinSheetContent(
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth()
             )
+        } else {
+            val patternDrawMsg = stringResource(R.string.onboarding_pattern_draw)
+            val patternConfirmMsg = stringResource(R.string.onboarding_pattern_confirm)
+            val patternMatchedMsg = stringResource(R.string.onboarding_pattern_matched)
+            val patternMismatchMsg = stringResource(R.string.onboarding_pattern_mismatch)
+            val patternTooShortMsg = stringResource(R.string.onboarding_pattern_too_short)
+
+            val prompt = when {
+                confirmedPattern != null -> patternMatchedMsg
+                firstPattern != null -> patternConfirmMsg
+                else -> patternDrawMsg
+            }
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = prompt,
+                    style = MaterialTheme.typography.bodyMediumEmphasized,
+                    color = if (confirmedPattern != null) {
+                        MaterialTheme.semanticColors.success
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                PatternLockGrid(
+                    maxSize = 236.dp,
+                    enabled = confirmedPattern == null,
+                    isHapticsEnabled = isHapticsEnabled,
+                    isAnimationsEnabled = isAnimationsEnabled,
+                    isError = isNewPatternError,
+                    isSuccess = confirmedPattern != null,
+                    resetKey = newPatternResetKey,
+                    gridTestTag = "settings_new_pattern_grid",
+                    onPatternStarted = {
+                        error = null
+                        isNewPatternError = false
+                    },
+                    onPatternTooShort = {
+                        error = patternTooShortMsg
+                        isNewPatternError = false
+                    },
+                    onPatternCompleted = { drawn ->
+                        if (firstPattern == null) {
+                            firstPattern = drawn
+                            error = null
+                            newPatternResetKey++
+                        } else if (drawn == firstPattern) {
+                            confirmedPattern = drawn
+                            error = null
+                            isNewPatternError = false
+                        } else {
+                            error = patternMismatchMsg
+                            isNewPatternError = true
+                            scope.launch {
+                                kotlinx.coroutines.delay(400L)
+                                isNewPatternError = false
+                                newPatternResetKey++
+                            }
+                        }
+                    }
+                )
+                if (firstPattern != null) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    TextButton(
+                        onClick = {
+                            firstPattern = null
+                            confirmedPattern = null
+                            error = null
+                            isNewPatternError = false
+                            newPatternResetKey++
+                        },
+                        shapes = ButtonDefaults.shapes()
+                    ) {
+                        Text(stringResource(R.string.onboarding_btn_redraw_pattern))
+                    }
+                }
+            }
         }
 
         error?.let {
@@ -1014,8 +1351,8 @@ fun ChangePinSheetContent(
             ) {
                 Text("Cancel")
             }
-            Spacer(modifier = Modifier.width(8.dp))
-            if (!isCurrentPinVerified) {
+            if (!isCurrentVerified && currentLockType == LockType.PIN) {
+                Spacer(modifier = Modifier.width(8.dp))
                 Button(
                     onClick = {
                         if (currentPin.length != 6) {
@@ -1023,9 +1360,9 @@ fun ChangePinSheetContent(
                             return@Button
                         }
                         scope.launch {
-                            val isValid = onVerifyCurrentPin?.invoke(currentPin) ?: true
+                            val isValid = onVerifyCurrentCredential?.invoke(currentPin) ?: true
                             if (isValid) {
-                                isCurrentPinVerified = true
+                                isCurrentVerified = true
                                 error = null
                             } else {
                                 val remainingLockout = com.pixelguard.applock.domain.usecase.SessionManager.getRemainingLockoutSeconds(com.pixelguard.applock.AppLockApplication.instance.packageName)
@@ -1042,7 +1379,8 @@ fun ChangePinSheetContent(
                 ) {
                     Text("Verify & Continue")
                 }
-            } else {
+            } else if (isCurrentVerified && targetLockType == LockType.PIN) {
+                Spacer(modifier = Modifier.width(8.dp))
                 Button(
                     onClick = {
                         if (newPin.length != 6) {
@@ -1052,13 +1390,25 @@ fun ChangePinSheetContent(
                         } else if (newPin != confirmPin) {
                             error = "Passcodes do not match"
                         } else {
-                            onSavePin(newPin)
+                            onSaveCredential(newPin)
                         }
                     },
                     shapes = ButtonDefaults.shapes(),
                     enabled = newPin.length == 6 && confirmPin.length == 6
                 ) {
                     Text("Save Passcode")
+                }
+            } else if (isCurrentVerified && targetLockType == LockType.PATTERN) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(
+                    onClick = {
+                        val finalPattern = confirmedPattern ?: return@Button
+                        onSaveCredential(finalPattern)
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                    enabled = confirmedPattern != null
+                ) {
+                    Text("Save Pattern")
                 }
             }
         }

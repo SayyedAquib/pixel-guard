@@ -137,5 +137,52 @@ class AppLockRepositoryTest {
         val securityObj = org.json.JSONObject(decrypted).getJSONObject("security")
         assertFalse(securityObj.getBoolean("isNotificationShieldActive"))
     }
+
+    @Test
+    fun setCredential_withPattern_persistsLockTypeHashAndSnapshotAtomically() = runTest {
+        val recoveryCode = repository.setCredential(
+            com.pixelguard.applock.data.model.LockType.PATTERN,
+            "01258"
+        )
+        assertEquals(19, recoveryCode.length)
+        assertTrue(repository.hasPinSet())
+
+        val prefs = repository.preferences.first()
+        assertEquals(com.pixelguard.applock.data.model.LockType.PATTERN, prefs.lockType)
+        assertTrue(repository.verifyPinResult("01258") is VerifyPinResult.Success)
+        assertTrue(repository.verifyPinResult("0125") is VerifyPinResult.WrongPin)
+
+        val snapshot = com.pixelguard.applock.data.local.SecuritySnapshotManager.loadSnapshot(
+            RuntimeEnvironment.getApplication()
+        )
+        assertEquals(com.pixelguard.applock.data.model.LockType.PATTERN, snapshot?.lockType)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun setCredential_withShortPattern_throwsIllegalArgumentException() = runTest {
+        repository.setCredential(
+            com.pixelguard.applock.data.model.LockType.PATTERN,
+            "012"
+        )
+    }
+
+    @Test
+    fun setCredential_switchingPatternBackToPin_rotatesRecoveryKeyAndUpdatesLockType() = runTest {
+        val patternRecovery = repository.setCredential(
+            com.pixelguard.applock.data.model.LockType.PATTERN,
+            "03678"
+        )
+        assertTrue(repository.verifyRecoveryCode(patternRecovery))
+
+        val pinRecovery = repository.setCredential(
+            com.pixelguard.applock.data.model.LockType.PIN,
+            "849201"
+        )
+        assertFalse("Old recovery key must be invalidated after credential switch", repository.verifyRecoveryCode(patternRecovery))
+        assertTrue(repository.verifyRecoveryCode(pinRecovery))
+        assertEquals(com.pixelguard.applock.data.model.LockType.PIN, repository.preferences.first().lockType)
+        assertTrue(repository.verifyPin("849201"))
+        assertFalse(repository.verifyPin("03678"))
+    }
 }
 

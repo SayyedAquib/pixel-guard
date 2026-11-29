@@ -1,13 +1,17 @@
 package com.pixelguard.applock.ui.onboarding
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import com.google.common.truth.Truth.assertThat
+import com.pixelguard.applock.data.model.LockType
 import com.pixelguard.applock.data.repository.FakeAppLockRepository
 import com.pixelguard.applock.ui.main.MainViewModel
 import com.pixelguard.applock.ui.main.PermissionStatus
@@ -328,5 +332,99 @@ class OnboardingScreenUiTest {
         val button = composeTestRule.onNodeWithText("Turn On App Detection")
         button.assertExists()
         button.assertIsEnabled()
+    }
+
+    private fun androidx.compose.ui.test.TouchInjectionScope.swipePatternNodes(vararg nodes: Int) {
+        fun center(node: Int): Offset {
+            val ratios = floatArrayOf(0.14f, 0.50f, 0.86f)
+            return Offset(width * ratios[node % 3], height * ratios[node / 3])
+        }
+        down(center(nodes.first()))
+        for (i in 1 until nodes.size) {
+            moveTo(center(nodes[i]))
+        }
+        up()
+    }
+
+    @Test
+    fun patternSetup_switchToPattern_drawsConfirmsAndSaves() {
+        var onCompleteCalled = false
+        viewModel.setPermissionStatusForTest(
+            PermissionStatus(
+                hasOverlayPermission = true,
+                hasUsagePermission = true,
+                hasNotificationPermission = false
+            )
+        )
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        composeTestRule.setContent {
+            PixelAppLockTheme {
+                OnboardingScreen(
+                    viewModel = viewModel,
+                    onComplete = { onCompleteCalled = true }
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Pattern").performScrollTo().performClick()
+        composeTestRule.onNodeWithText("Step 2: Create Pattern").assertExists()
+        composeTestRule.onNodeWithText("Draw an unlock pattern (at least 4 dots)").assertExists()
+
+        val saveBtn = composeTestRule.onNodeWithText("Save Pattern & Finish")
+        saveBtn.assertIsNotEnabled()
+
+        composeTestRule.onNodeWithTag("pattern_lock_grid").performScrollTo().performTouchInput {
+            swipePatternNodes(0, 1, 2, 5)
+        }
+        composeTestRule.onNodeWithText("Draw your pattern again to confirm").assertExists()
+
+        composeTestRule.onNodeWithTag("pattern_lock_grid").performScrollTo().performTouchInput {
+            swipePatternNodes(0, 1, 2, 5)
+        }
+        composeTestRule.onNodeWithText("Pattern confirmed").assertExists()
+        saveBtn.assertIsEnabled()
+        saveBtn.performScrollTo().performClick()
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(viewModel.preferences.value.lockType).isEqualTo(LockType.PATTERN)
+        assertThat(fakeRepository.storedPin).isEqualTo("0125")
+
+        composeTestRule.onNodeWithText("Save Master Recovery Key").assertExists()
+        composeTestRule.onNodeWithText("I Have Saved My Recovery Key").performClick()
+        assertThat(onCompleteCalled).isTrue()
+    }
+
+    @Test
+    fun patternSetup_mismatchShowsErrorAndRedrawResets() {
+        viewModel.setPermissionStatusForTest(
+            PermissionStatus(
+                hasOverlayPermission = true,
+                hasUsagePermission = true,
+                hasNotificationPermission = false
+            )
+        )
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        composeTestRule.setContent {
+            PixelAppLockTheme {
+                OnboardingScreen(
+                    viewModel = viewModel,
+                    onComplete = {}
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Pattern").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("pattern_lock_grid").performScrollTo().performTouchInput {
+            swipePatternNodes(0, 1, 2, 5)
+        }
+        composeTestRule.onNodeWithTag("pattern_lock_grid").performScrollTo().performTouchInput {
+            swipePatternNodes(0, 3, 6, 7)
+        }
+
+        composeTestRule.onNodeWithText("Patterns do not match. Try again.").assertExists()
+        composeTestRule.onNodeWithText("Redraw").performScrollTo().performClick()
+        composeTestRule.onNodeWithText("Draw an unlock pattern (at least 4 dots)").assertExists()
     }
 }

@@ -71,6 +71,22 @@ class PreferencesDataStore(private val context: Context) {
         }
     }
 
+    suspend fun saveCredentialWithRecovery(
+        credentialHash: String,
+        credentialSalt: String,
+        recoveryHash: String,
+        recoverySalt: String,
+        lockType: LockType
+    ) {
+        context.dataStore.edit { preferences ->
+            preferences[KEY_PIN_HASH] = credentialHash
+            preferences[KEY_PIN_SALT] = credentialSalt
+            preferences[KEY_RECOVERY_CODE_HASH] = recoveryHash
+            preferences[KEY_RECOVERY_CODE_SALT] = recoverySalt
+            preferences[KEY_LOCK_TYPE] = lockType.name
+        }
+    }
+
     suspend fun clearPinAndCredentials() {
         context.dataStore.edit { preferences ->
             preferences.remove(KEY_PIN_HASH)
@@ -134,6 +150,7 @@ class PreferencesDataStore(private val context: Context) {
             isSettingsProtected = preferences[KEY_SETTINGS_PROTECTED] ?: false,
             isPlayStoreProtected = preferences[KEY_PLAY_STORE_PROTECTED] ?: false,
             isScramblePinEnabled = preferences[KEY_SCRAMBLE_PIN_ENABLED] ?: false,
+            isHidePatternPathEnabled = preferences[KEY_HIDE_PATTERN_PATH_ENABLED] ?: false,
             isRecentsMaskingEnabled = preferences[KEY_RECENTS_MASKING_ENABLED] ?: false,
             isQuickTileEnabled = preferences[KEY_QUICK_TILE_ENABLED] ?: true,
             quickTilePauseMinutes = preferences[KEY_QUICK_TILE_PAUSE_MINUTES] ?: 15,
@@ -170,6 +187,7 @@ class PreferencesDataStore(private val context: Context) {
         preferences[KEY_SETTINGS_PROTECTED] = prefs.isSettingsProtected
         preferences[KEY_PLAY_STORE_PROTECTED] = prefs.isPlayStoreProtected
         preferences[KEY_SCRAMBLE_PIN_ENABLED] = prefs.isScramblePinEnabled
+        preferences[KEY_HIDE_PATTERN_PATH_ENABLED] = prefs.isHidePatternPathEnabled
         preferences[KEY_RECENTS_MASKING_ENABLED] = prefs.isRecentsMaskingEnabled
         preferences[KEY_QUICK_TILE_ENABLED] = prefs.isQuickTileEnabled
         preferences[KEY_QUICK_TILE_PAUSE_MINUTES] = prefs.quickTilePauseMinutes
@@ -259,6 +277,7 @@ class PreferencesDataStore(private val context: Context) {
         private val KEY_SETTINGS_PROTECTED = booleanPreferencesKey("settings_protected")
         private val KEY_PLAY_STORE_PROTECTED = booleanPreferencesKey("play_store_protected")
         private val KEY_SCRAMBLE_PIN_ENABLED = booleanPreferencesKey("scramble_pin_enabled")
+        private val KEY_HIDE_PATTERN_PATH_ENABLED = booleanPreferencesKey("hide_pattern_path_enabled")
         private val KEY_RECENTS_MASKING_ENABLED = booleanPreferencesKey("recents_masking_enabled")
         private val KEY_QUICK_TILE_ENABLED = booleanPreferencesKey("quick_tile_enabled")
         private val KEY_QUICK_TILE_PAUSE_MINUTES = intPreferencesKey("quick_tile_pause_minutes")

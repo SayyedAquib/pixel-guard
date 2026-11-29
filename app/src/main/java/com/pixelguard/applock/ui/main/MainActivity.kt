@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import com.pixelguard.applock.R
+import com.pixelguard.applock.data.model.LockType
 import com.pixelguard.applock.domain.model.RateLimitState
 import com.pixelguard.applock.domain.usecase.SessionManager
 import com.pixelguard.applock.service.overlay.LockOverlayScreen
@@ -97,8 +98,8 @@ class MainActivity : FragmentActivity() {
             ) {
                 AppLockRoot(
                     viewModel = viewModel,
-                    onPromptBiometric = { onSuccess, onFailure ->
-                        showBiometricPrompt(onSuccess, onFailure)
+                    onPromptBiometric = { lockType, onSuccess, onFailure ->
+                        showBiometricPrompt(lockType, onSuccess, onFailure)
                     }
                 )
             }
@@ -113,7 +114,7 @@ class MainActivity : FragmentActivity() {
         viewModel.loadApps()
     }
 
-    private fun showBiometricPrompt(onSuccess: () -> Unit, onFailure: () -> Unit) {
+    private fun showBiometricPrompt(lockType: LockType, onSuccess: () -> Unit, onFailure: () -> Unit) {
         val biometricManager = BiometricManager.from(this)
         val canAuth = biometricManager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)
         if (canAuth != BiometricManager.BIOMETRIC_SUCCESS) {
@@ -143,10 +144,15 @@ class MainActivity : FragmentActivity() {
             }
         )
 
+        val negativeText = if (lockType == LockType.PATTERN) {
+            getString(R.string.lock_biometric_use_pattern)
+        } else {
+            getString(R.string.lock_biometric_use_pin)
+        }
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
             .setTitle(getString(R.string.lock_biometric_title_self))
             .setSubtitle(getString(R.string.lock_biometric_subtitle_settings))
-            .setNegativeButtonText(getString(R.string.lock_biometric_use_pin))
+            .setNegativeButtonText(negativeText)
             .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
             .build()
 
@@ -162,7 +168,7 @@ class MainActivity : FragmentActivity() {
 @Composable
 fun AppLockRoot(
     viewModel: MainViewModel,
-    onPromptBiometric: (onSuccess: () -> Unit, onFailure: () -> Unit) -> Unit
+    onPromptBiometric: (lockType: LockType, onSuccess: () -> Unit, onFailure: () -> Unit) -> Unit
 ) {
     val navController = rememberNavController()
     val permissionStatus by viewModel.permissionStatus.collectAsState()
@@ -211,13 +217,14 @@ fun AppLockRoot(
                     }
                     if (viewModel.gateState.value is AppGateState.Locked && allowBio && !SessionManager.isLockedOut(context.packageName)) {
                         onPromptBiometric(
+                            prefs.lockType,
                             {
                                 if (!SessionManager.isLockedOut(context.packageName)) {
                                     viewModel.resetSelfFailedAttempts()
                                     viewModel.updateGateState(AppGateState.Authenticated)
                                 }
                             },
-                            { /* user cancelled, stays on PIN screen */ }
+                            { /* user cancelled, stays on PIN/pattern screen */ }
                         )
                     }
                 }
@@ -321,6 +328,9 @@ fun AppLockRoot(
                 isBiometricEnabled = allowBio,
                 isHapticsEnabled = prefs.isHapticsEnabled,
                 isAnimationsEnabled = prefs.isAnimationsEnabled,
+                isScramblePinEnabled = prefs.isScramblePinEnabled,
+                lockType = prefs.lockType,
+                isHidePatternPathEnabled = prefs.isHidePatternPathEnabled,
                 lockoutSecondsProvider = { SessionManager.getRemainingLockoutSeconds(context.packageName) },
                 lockoutTotalSecondsProvider = {
                     (SessionManager.getRateLimitState(context.packageName) as? RateLimitState.LockedOut)?.totalPenaltySeconds ?: 0
@@ -329,6 +339,7 @@ fun AppLockRoot(
                 onUnlockSuccess = {
                     if (allowBio && !SessionManager.isLockedOut(context.packageName)) {
                         onPromptBiometric(
+                            prefs.lockType,
                             {
                                 if (!SessionManager.isLockedOut(context.packageName)) {
                                     hapticManager.unlockSuccess(prefs.isHapticsEnabled)
@@ -336,7 +347,7 @@ fun AppLockRoot(
                                     viewModel.updateGateState(AppGateState.Authenticated)
                                 }
                             },
-                            { /* user cancelled, stays on PIN screen */ }
+                            { /* user cancelled, stays on PIN/pattern screen */ }
                         )
                     }
                 },

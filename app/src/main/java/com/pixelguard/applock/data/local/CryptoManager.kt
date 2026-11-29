@@ -135,6 +135,8 @@ class CryptoManager {
 
     fun isWeakPin(pin: String): Boolean = Companion.isWeakPin(pin)
 
+    fun isValidPattern(pattern: String): Boolean = Companion.isValidPattern(pattern)
+
     fun generateRecoveryCode(): String = Companion.generateRecoveryCode()
 
     fun normalizeRecoveryCode(raw: String): String = Companion.normalizeRecoveryCode(raw)
@@ -300,6 +302,9 @@ class CryptoManager {
             )
             return blocklist.contains(pin)
         }
+
+        fun isValidPattern(pattern: String): Boolean =
+            com.pixelguard.applock.domain.usecase.PatternUtils.isValidPattern(pattern)
 
         /**
          * Generates a 16-character alphanumeric recovery key grouped in 4 blocks (H-3):

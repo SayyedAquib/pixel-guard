@@ -10,6 +10,7 @@ import com.pixelguard.applock.data.model.AppCategory
 import com.pixelguard.applock.data.model.AppItem
 import com.pixelguard.applock.data.model.IntruderRecord
 import com.pixelguard.applock.data.model.LockPreferences
+import com.pixelguard.applock.data.model.LockType
 import com.pixelguard.applock.data.model.getAppTags
 import com.pixelguard.applock.data.model.getUserCustomTags
 import android.graphics.Bitmap
@@ -78,7 +79,9 @@ class AppLockRepositoryImpl(
             isPerAppGraceEnabled = prefs.isPerAppGraceEnabled,
             appGracePeriodsJson = prefs.appGracePeriodsJson,
             isNotificationShieldEnabled = prefs.isNotificationShieldEnabled,
-            notificationExemptPackagesJson = prefs.notificationExemptPackagesJson
+            notificationExemptPackagesJson = prefs.notificationExemptPackagesJson,
+            lockType = prefs.lockType,
+            isHidePatternPathEnabled = prefs.isHidePatternPathEnabled
         )
 
     private suspend fun persistSnapshotNow() = withContext(Dispatchers.IO) {
@@ -129,16 +132,27 @@ class AppLockRepositoryImpl(
         return preferencesDataStore.pinHashFlow.first() != null
     }
 
-    override suspend fun setPin(newPin: String): String = withContext(Dispatchers.Default) {
-        if (cryptoManager.isWeakPin(newPin)) {
-            throw IllegalArgumentException("Weak or invalid PIN pattern: 6-digit PIN required")
-        }
-        val pinSalt = cryptoManager.generateSalt()
-        val pinHash = cryptoManager.hashPin(newPin, pinSalt)
-        val pinSaltHex = cryptoManager.byteArrayToHex(pinSalt)
+    override suspend fun setPin(newPin: String): String = setCredential(LockType.PIN, newPin)
 
-        val encryptedHash = cryptoManager.encryptString(pinHash, "pin_hash")
-        val encryptedSalt = cryptoManager.encryptString(pinSaltHex, "pin_salt")
+    override suspend fun setCredential(lockType: LockType, secret: String): String = withContext(Dispatchers.Default) {
+        when (lockType) {
+            LockType.PIN -> {
+                if (cryptoManager.isWeakPin(secret)) {
+                    throw IllegalArgumentException("Weak or invalid PIN pattern: 6-digit PIN required")
+                }
+            }
+            LockType.PATTERN -> {
+                if (!cryptoManager.isValidPattern(secret)) {
+                    throw IllegalArgumentException("Invalid unlock pattern: connect at least 4 distinct dots")
+                }
+            }
+        }
+        val credentialSalt = cryptoManager.generateSalt()
+        val credentialHash = cryptoManager.hashPin(secret, credentialSalt)
+        val credentialSaltHex = cryptoManager.byteArrayToHex(credentialSalt)
+
+        val encryptedHash = cryptoManager.encryptString(credentialHash, "pin_hash")
+        val encryptedSalt = cryptoManager.encryptString(credentialSaltHex, "pin_salt")
 
         val recoveryCode = cryptoManager.generateRecoveryCode()
         val normRecoveryCode = cryptoManager.normalizeRecoveryCode(recoveryCode)
@@ -150,12 +164,14 @@ class AppLockRepositoryImpl(
         val encryptedRecoverySalt = cryptoManager.encryptString(recoverySaltHex, "recovery_salt")
 
         withContext(Dispatchers.IO) {
-            preferencesDataStore.savePinWithRecovery(
+            preferencesDataStore.saveCredentialWithRecovery(
                 encryptedHash,
                 encryptedSalt,
                 encryptedRecoveryHash,
-                encryptedRecoverySalt
+                encryptedRecoverySalt,
+                lockType
             )
+            persistSnapshotNow()
         }
         recoveryCode
     }

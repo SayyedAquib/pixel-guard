@@ -4,6 +4,7 @@ import com.pixelguard.applock.data.model.AppCategory
 import com.pixelguard.applock.data.model.AppItem
 import com.pixelguard.applock.data.model.IntruderRecord
 import com.pixelguard.applock.data.model.LockPreferences
+import com.pixelguard.applock.data.model.LockType
 import kotlinx.coroutines.flow.Flow
 
 sealed interface VerifyPinResult {
@@ -31,6 +32,7 @@ interface AppLockRepository {
     }
     suspend fun hasPinSet(): Boolean
     suspend fun setPin(newPin: String): String
+    suspend fun setCredential(lockType: LockType, secret: String): String = setPin(secret)
     suspend fun verifyPinResult(inputPin: String, packageName: String? = null): VerifyPinResult
     suspend fun verifyPin(inputPin: String): Boolean = verifyPinResult(inputPin).isSuccess
     suspend fun verifyRecoveryCode(code: String): Boolean

@@ -16,6 +16,7 @@ import com.pixelguard.applock.data.model.AppCategory
 import com.pixelguard.applock.data.model.AppItem
 import com.pixelguard.applock.data.model.AppSortOrder
 import com.pixelguard.applock.data.model.LockPreferences
+import com.pixelguard.applock.data.model.LockType
 import com.pixelguard.applock.data.repository.FakeAppLockRepository
 import com.pixelguard.applock.ui.theme.PixelAppLockTheme
 import com.pixelguard.applock.util.MainDispatcherRule
@@ -521,5 +522,33 @@ class MainScreenUiTest {
         composeTestRule.onNodeWithText("Banking & Finance").assertExists()
         composeTestRule.onNodeWithText("Custom Tags").assertExists()
         composeTestRule.onNodeWithText("+ Add Tag").assertExists()
+    }
+
+    @Test
+    fun patternMode_displaysPatternOnlyBadgeAndSheetLabel() {
+        viewModel.toggleAppLock("com.google.android.apps.walletnfcrel", false)
+        viewModel.updatePreferences(
+            LockPreferences(
+                lockType = LockType.PATTERN,
+                pinOnlyPackagesJson = """["com.google.android.apps.walletnfcrel"]""",
+                isAnimationsEnabled = false
+            )
+        )
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        composeTestRule.setContent {
+            PixelAppLockTheme {
+                MainScreen(
+                    viewModel = viewModel,
+                    onNavigateToSettings = {},
+                    onNavigateToIntruders = {},
+                    onNavigateToPermissions = {}
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Pattern ›").assertExists()
+        composeTestRule.onNodeWithText("Google Pay").performClick()
+        composeTestRule.onNodeWithText("Always Ask for Pattern").assertExists()
     }
 }

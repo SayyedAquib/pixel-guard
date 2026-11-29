@@ -584,4 +584,20 @@ class MainViewModelTest {
         assertThat(vm.dataStoreError.value).isNotNull()
         assertThat(vm.hasPinSet.value).isTrue()
     }
+
+    @Test
+    fun setMasterCredential_pattern_updatesLockTypeAndCredential() = runTest {
+        var recovery: String? = null
+        viewModel.setMasterCredential(
+            com.pixelguard.applock.data.model.LockType.PATTERN,
+            "01478",
+            onComplete = { recovery = it }
+        )
+        advanceUntilIdle()
+
+        assertThat(recovery).isEqualTo("ABCD-EFGH-JKLM-NPQR")
+        assertThat(viewModel.preferences.value.lockType)
+            .isEqualTo(com.pixelguard.applock.data.model.LockType.PATTERN)
+        assertThat(viewModel.verifyPin("01478")).isTrue()
+    }
 }

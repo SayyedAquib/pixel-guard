@@ -55,6 +55,17 @@
     <string name="onboarding_recovery_desc">Keep this 16-character recovery key in a safe place. If you forget your passcode or security data is reset, this key is the only way to regain access.</string>
     <string name="onboarding_btn_copy_recovery">Copy Recovery Key</string>
     <string name="onboarding_btn_confirm_recovery">I Have Saved My Recovery Key</string>
+    <string name="onboarding_step2_pattern_title">Step 2: Create Pattern</string>
+    <string name="onboarding_step2_pattern_desc">Draw a pattern connecting at least 4 dots to unlock apps and manage settings</string>
+    <string name="onboarding_pattern_draw">Draw an unlock pattern (at least 4 dots)</string>
+    <string name="onboarding_pattern_confirm">Draw your pattern again to confirm</string>
+    <string name="onboarding_pattern_matched">Pattern confirmed</string>
+    <string name="onboarding_pattern_mismatch">Patterns do not match. Try again.</string>
+    <string name="onboarding_pattern_too_short">Connect at least 4 dots</string>
+    <string name="onboarding_btn_save_pattern">Save Pattern &amp; Finish</string>
+    <string name="onboarding_btn_redraw_pattern">Redraw</string>
+    <string name="onboarding_method_passcode">Passcode</string>
+    <string name="onboarding_method_pattern">Pattern</string>
 
     <!-- =================================================================== -->
     <!-- 4. Main Dashboard Screen                                            -->
@@ -88,10 +99,18 @@
     <string name="settings_armor_status">Hardware Armor Active</string>
     <string name="settings_armor_subtitle">Titan M2 &amp; StrongBox Cryptography Armed</string>
     <string name="settings_section_auth">Sign-In &amp; Passcode</string>
+    <string name="settings_section_auth_pattern">Sign-In &amp; Pattern</string>
+    <string name="settings_unlock_method_title">Unlock Method</string>
+    <string name="settings_unlock_method_pin">6-Digit Passcode</string>
+    <string name="settings_unlock_method_pattern">3×3 Pattern</string>
     <string name="settings_biometrics_title">Fingerprint &amp; Face Unlock</string>
     <string name="settings_biometrics_desc">Unlock apps instantly using your fingerprint or face</string>
     <string name="settings_change_pin_title">Change Passcode</string>
     <string name="settings_change_pin_desc">Update your 6-digit backup passcode</string>
+    <string name="settings_change_pattern_title">Change Pattern</string>
+    <string name="settings_change_pattern_desc">Update your 3×3 backup unlock pattern</string>
+    <string name="settings_hide_pattern_path_title">Hide Pattern Path</string>
+    <string name="settings_hide_pattern_path_desc">Hide drawn lines and dots so others cannot see your pattern</string>
     <string name="settings_section_privacy">Privacy &amp; Safety</string>
     <string name="settings_protect_settings_title">Lock Phone Settings</string>
     <string name="settings_protect_settings_desc">Require passcode to open phone Settings, App Info, or uninstall apps</string>
@@ -119,6 +138,8 @@
     <string name="settings_night_lockdown_desc">Lock apps immediately with no delay while you sleep</string>
     <string name="settings_night_pin_only_title">Require Passcode Only at Night</string>
     <string name="settings_night_pin_only_desc">Disables fingerprint and face unlock while scheduled so no one can unlock your phone while you are asleep</string>
+    <string name="settings_night_pattern_only_title">Require Pattern Only at Night</string>
+    <string name="settings_night_pattern_only_desc">Disables fingerprint and face unlock while scheduled so no one can unlock your phone while you are asleep</string>
     <string name="settings_reset_grace_title">Reset all custom app timers to default</string>
     <string name="settings_reset_grace_desc">Revert all per-app custom timeout settings to global default</string>
 
@@ -142,9 +163,14 @@
     <string name="lock_biometric_title_self">Unlock Pixel Guard</string>
     <string name="lock_biometric_subtitle_settings">Confirm your fingerprint or Face Unlock to access settings</string>
     <string name="lock_biometric_use_pin">Use PIN</string>
+    <string name="lock_biometric_use_pattern">Use Pattern</string>
+    <string name="lock_pattern_prompt">Draw your pattern to unlock</string>
+    <string name="lock_pattern_too_short">Connect at least 4 dots</string>
+    <string name="lock_pattern_wrong">Wrong pattern. Try again.</string>
     <string name="gate_error_title">Unable to Load Security State</string>
     <string name="gate_error_retry">Retry</string>
     <string name="settings_recovery_rotated_desc">Your passcode has been updated and a new 16-character recovery key was generated. Your previous recovery key is no longer valid—save this new key in a safe place.</string>
+    <string name="settings_recovery_rotated_pattern_desc">Your pattern has been updated and a new 16-character recovery key was generated. Your previous recovery key is no longer valid—save this new key in a safe place.</string>
 
     <!-- =================================================================== -->
     <!-- 7. Intruder Logs Screen                                             -->

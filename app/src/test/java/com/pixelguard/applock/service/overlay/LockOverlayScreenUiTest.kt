@@ -1,11 +1,15 @@
 package com.pixelguard.applock.service.overlay
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import com.google.common.truth.Truth.assertThat
+import com.pixelguard.applock.data.model.LockType
 import com.pixelguard.applock.ui.theme.PixelAppLockTheme
 import org.junit.Rule
 import org.junit.Test
@@ -348,5 +352,133 @@ class LockOverlayScreenUiTest {
         }
 
         composeTestRule.onNodeWithText("Locked out. Try again in 300s").assertIsDisplayed()
+    }
+
+    private fun androidx.compose.ui.test.TouchInjectionScope.swipePatternNodes(vararg nodes: Int) {
+        fun center(node: Int): Offset {
+            val ratios = floatArrayOf(0.14f, 0.50f, 0.86f)
+            return Offset(width * ratios[node % 3], height * ratios[node / 3])
+        }
+        down(center(nodes.first()))
+        for (i in 1 until nodes.size) {
+            moveTo(center(nodes[i]))
+        }
+        up()
+    }
+
+    @Test
+    fun patternLock_submitsEncodedPatternOnFourOrMoreNodes() {
+        var submittedPattern: String? = null
+
+        composeTestRule.setContent {
+            PixelAppLockTheme {
+                LockOverlayScreen(
+                    targetPackage = "com.pixelguard.bank",
+                    targetAppName = "Pixel Bank",
+                    targetIcon = null,
+                    isDecoyEnabled = false,
+                    isBiometricEnabled = false,
+                    lockType = LockType.PATTERN,
+                    onUnlockSuccess = {},
+                    onPinSubmitted = { submittedPattern = it },
+                    onExitToHome = {}
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Draw your pattern to unlock").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("pattern_lock_grid").performTouchInput {
+            swipePatternNodes(0, 1, 2, 5)
+        }
+
+        assertThat(submittedPattern).isEqualTo("0125")
+    }
+
+    @Test
+    fun patternLock_shortDragUnderFourNodes_ignoresSubmissionAndShowsNotice() {
+        var submittedPattern: String? = null
+
+        composeTestRule.setContent {
+            PixelAppLockTheme {
+                LockOverlayScreen(
+                    targetPackage = "com.pixelguard.bank",
+                    targetAppName = "Pixel Bank",
+                    targetIcon = null,
+                    isDecoyEnabled = false,
+                    isBiometricEnabled = false,
+                    lockType = LockType.PATTERN,
+                    onUnlockSuccess = {},
+                    onPinSubmitted = { submittedPattern = it },
+                    onExitToHome = {}
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag("pattern_lock_grid").performTouchInput {
+            swipePatternNodes(0, 1)
+        }
+
+        assertThat(submittedPattern).isNull()
+        composeTestRule.onNodeWithText("Connect at least 4 dots").assertIsDisplayed()
+    }
+
+    @Test
+    fun patternLock_lockedOut_disablesSwipeSubmission() {
+        var submittedPattern: String? = null
+
+        composeTestRule.setContent {
+            PixelAppLockTheme {
+                LockOverlayScreen(
+                    targetPackage = "com.pixelguard.bank",
+                    targetAppName = "Pixel Bank",
+                    targetIcon = null,
+                    isDecoyEnabled = false,
+                    isBiometricEnabled = false,
+                    lockType = LockType.PATTERN,
+                    lockoutSecondsProvider = { 30 },
+                    onUnlockSuccess = {},
+                    onPinSubmitted = { submittedPattern = it },
+                    onExitToHome = {}
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Locked out. Try again in 30s").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("pattern_lock_grid").performTouchInput {
+            swipePatternNodes(0, 1, 2, 5)
+        }
+
+        assertThat(submittedPattern).isNull()
+    }
+
+    @Test
+    fun patternLock_hidePathAndBiometric_submitsAndTriggersBiometric() {
+        var submittedPattern: String? = null
+        var bioCalled = false
+
+        composeTestRule.setContent {
+            PixelAppLockTheme {
+                LockOverlayScreen(
+                    targetPackage = "com.pixelguard.bank",
+                    targetAppName = "Pixel Bank",
+                    targetIcon = null,
+                    isDecoyEnabled = false,
+                    isBiometricEnabled = true,
+                    lockType = LockType.PATTERN,
+                    isHidePatternPathEnabled = true,
+                    onUnlockSuccess = { bioCalled = true },
+                    onPinSubmitted = { submittedPattern = it },
+                    onExitToHome = {}
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithContentDescription("Pixel Biometrics").performClick()
+        assertThat(bioCalled).isTrue()
+
+        composeTestRule.onNodeWithTag("pattern_lock_grid").performTouchInput {
+            swipePatternNodes(0, 8, 7) // 0->8 auto-connects 4, yielding 0487
+        }
+        assertThat(submittedPattern).isEqualTo("0487")
     }
 }

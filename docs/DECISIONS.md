@@ -2121,3 +2121,31 @@ A comprehensive codebase audit across service, domain, repository, DataStore, an
 
 ### Consequences
 - **220 / 220** unit & Robolectric UI tests pass across **18** suites (`0` failures, `0` skipped), `lintDebug` exits `0`, and `assembleRelease` produces signed `app-release.apk` (**5.72 MB** / `5,995,656` bytes).
+
+---
+
+## ADR 070: Switchable 3×3 Pattern Lock Architecture & Stealth Path Isolation
+### Date
+2026-11-29
+### Status
+Accepted
+### Context
+While `LockType.PATTERN` and `KEY_LOCK_TYPE` were stubbed in `LockPreferences` and `PreferencesDataStore`, Pixel Guard only supported a 6-digit Master Passcode (`LockType.PIN`) and hardware biometrics. Following an interactive `/grill-me` design session and approved implementation plan, users requested a switchable 3×3 Pattern Lock option for one-handed muscle-memory unlocking while preserving Pixel Guard's single-credential security perimeter, cold-start speed, and Material 3 Expressive visual craft.
+
+### Decision
+1. **Single Active Credential & Atomic Switching (`PreferencesDataStore`, `AppLockRepositoryImpl`, `SecuritySnapshotManager`)**:
+   - Store one active credential at a time (`PIN` or `PATTERN`) under PBKDF2WithHmacSHA256 (200,000 iterations) + 16-byte salt + Titan M2/KeyStore AES-256-GCM `enc:v1:` envelopes.
+   - Added atomic `saveCredentialWithRecovery(...)` and `AppLockRepository.setCredential(lockType, secret)` so changing or switching `LockType` updates the credential hash/salt, `KEY_LOCK_TYPE`, rotated 16-character Recovery Key, and `SecuritySnapshotManager` synchronously in one flow.
+   - Included `lockType` and `isHidePatternPathEnabled` in `SecuritySnapshotManager` so `LockActivity` seeds initial Compose state synchronously on cold start with zero 1-frame keypad flash.
+2. **Standard Android 3×3 Pattern Rules & Shared Canvas (`PatternUtils`, `PatternLockGrid`)**:
+   - Canonical row-major `'0'..'8'` encoding (`4..9` distinct nodes, no weak-pattern blocklist) with colinear midpoint auto-connect (`PatternUtils.resolveIntermediateNode`).
+   - Built reusable [`PatternLockGrid`](file:///a:/Development/pixel-guard/app/src/main/java/com/pixelguard/applock/ui/common/PatternLockGrid.kt) consuming initial `awaitFirstDown` pointer events inside `awaitEachGesture` so vertical swipes inside `OnboardingScreen` and `ModalBottomSheet` are never stolen by scroll containers.
+   - Accidental `< 4`-dot touches on the lock screen trigger `"Connect at least 4 dots"` feedback without invoking `onPinSubmitted` or incrementing `SessionManager` failure counts / intruder captures.
+3. **Onboarding, Settings, Lock Screen & Dynamic Copy (`OnboardingScreen`, `SettingsScreen`, `MainScreen`, `LockOverlayScreen`)**:
+   - **Onboarding Step 2**: Added a Passcode / Pattern `ButtonGroup` toggle (defaulting to Passcode) with inline Draw → Confirm setup.
+   - **Settings Hub**: Added an `Unlock Method` sheet (`ListItemDefaults.shapes()` inside a unified `ModalBottomSheet` transitioning seamlessly into `ChangeCredentialSheetContent`), current-credential verification before switching/changing, and contextual toggle swapping between `Scramble Keypad` (`PIN`) and `Hide Pattern Path` (`PATTERN`, `isHidePatternPathEnabled`).
+   - **Dynamic Terminology**: Adapted `BiometricPrompt` negative button (`"Use Pattern"`), per-app badge/sheet labels (`"Pattern ›"`, `"Always Ask for Pattern"`), and Night Lockdown copy (`"Require Pattern Only at Night"`) to reflect the active `LockType`.
+
+### Consequences
+- **238 / 238** unit & Robolectric Compose UI tests pass across **19** suites (`0` failures, `0` skipped), `lintDebug` passes with **0 errors**, and signed release `app-release.apk` (**5.76 MB** / `6,040,400` bytes) compiles cleanly.
+- Zero duplicate credential hashes remain on disk when switching between Passcode and Pattern.

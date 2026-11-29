@@ -15,6 +15,7 @@ import com.pixelguard.applock.data.model.AppItem
 import com.pixelguard.applock.data.model.AppSortOrder
 import com.pixelguard.applock.data.model.IntruderRecord
 import com.pixelguard.applock.data.model.LockPreferences
+import com.pixelguard.applock.data.model.LockType
 import com.pixelguard.applock.data.model.getAppTags
 import com.pixelguard.applock.data.model.getOverriddenCategory
 import com.pixelguard.applock.data.model.isCustomized
@@ -292,6 +293,28 @@ class MainViewModel @JvmOverloads constructor(
                 onError(e.message ?: "Invalid passcode")
             } catch (e: Exception) {
                 onError(e.message ?: "Failed to save passcode")
+            }
+        }
+    }
+
+    fun setMasterCredential(
+        lockType: LockType,
+        secret: String,
+        onError: (String) -> Unit = {},
+        onComplete: (String) -> Unit = { _ -> }
+    ) {
+        viewModelScope.launch {
+            try {
+                val recoveryCode = repository.setCredential(lockType, secret)
+                onComplete(recoveryCode)
+            } catch (e: IllegalArgumentException) {
+                onError(
+                    e.message ?: if (lockType == LockType.PATTERN) "Invalid pattern" else "Invalid passcode"
+                )
+            } catch (e: Exception) {
+                onError(
+                    e.message ?: if (lockType == LockType.PATTERN) "Failed to save pattern" else "Failed to save passcode"
+                )
             }
         }
     }

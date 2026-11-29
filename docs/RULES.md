@@ -63,6 +63,8 @@
 ## UI Rules
 - Build all UI using **Jetpack Compose (`1.13.0`) with Material 3 `1.5.0` Expressive** tokens (`MaterialExpressiveTheme`, 8-tier `Shapes`, 30 `Typography` styles including `*Emphasized`, `MotionScheme`, `InsetFocusRingThemeConfiguration`).
 - Use bundled **Material Symbols Rounded** drawables via `PixelGuardIcons` (`ic_ms_*.xml`); never add `material-icons-extended`. Declare `@DrawableRes` entries as `val` (never `const val`) for AGP 9 `nonFinalResIds` compatibility.
+- Use Material 3 `1.5.0` and Compose `1.13` non-deprecated APIs cleanly across all screens: `MaterialTheme.shapes.*`, `MaterialTheme.motionScheme.*`, `ButtonDefaults.shapes()`, `InputChipDefaults.shapes()`, `MenuDefaults.*ItemShape`, `OutlinedSecureTextField` / `SearchBarDefaults.InputField` / `TextFieldState`, `SwipeToDismissBox(onDismiss = ...)`, `LocalClipboard`, and `androidx.lifecycle.compose.LocalLifecycleOwner` (ADR 067).
+- Follow minimalist interface subtraction ("less is more"): omit gratuitous eyebrow labels, redundant `TopAppBar` empty or duplicate subtitles, duplicate inline helper prose, and decorative metadata pills (ADR 068).
 - Use configuration-aware Compose localization/resource APIs inside Composables (`LocalLocale.current.platformLocale` and `stringResource()`); never invoke `Locale.getDefault()` or `LocalContext.current.getString()` directly inside Composable scopes.
 - Maintain touch targets of at least **48dp x 48dp** for all interactive components.
 - Support 120Hz LTPO display timing (<8.33ms per frame) during list rendering and scrolling.
@@ -115,6 +117,7 @@
 - **DO NOT** omit `onNotificationRemoved` cancellation in `NotificationListenerService` (prevents orphaned/zombie notifications).
 - **DO NOT** request or add `android.permission.INTERNET` to the project manifest.
 - **DO NOT** hardcode non-theme colors for layout backgrounds or typography.
+- **DO NOT** re-introduce hardcoded `RoundedCornerShape(...)` literals, manual `FontWeight` overrides in UI screens, `spring(...)` literals, legacy `PasswordVisualTransformation`/`OutlinedTextField(value = ...)` inputs, or gratuitous eyebrow pills/redundant copy (ADRs 067–068).
 - **DO NOT** hardcode default or fallback PIN strings (e.g. "1234") — enforce user onboarding setup.
 - **DO NOT** emit raw package names or sensitive telemetry in `Log.i/d` without `BuildConfig.DEBUG` guards.
 - **DO NOT** suggest, propose, or build calculator launcher icon disguises, fake calculator cloaks, or hidden passcode calculations. This constraint is permanent across all versions.

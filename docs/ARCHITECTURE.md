@@ -63,6 +63,7 @@ com.pixelguard.applock/
 │   │   ├── AppSessionState.kt     # Explicit per-app session state (Locked, Active, Grace, Expired, etc.)
 │   │   └── RateLimitState.kt      # Progressive lockout tiers (Unrestricted, Warning, Soft/Medium/Extended)
 │   └── usecase/
+│       ├── PatternUtils.kt        # 3x3 pattern validation & colinear midpoint geometry
 │       └── SessionManager.kt      # State coordinator evaluating AppSessionState & RateLimitState
 ├── service/
 │   ├── AppLockForegroundService.kt    # Sticky foreground detection & lifecycle service
@@ -84,7 +85,9 @@ com.pixelguard.applock/
     │   ├── MainViewModel.kt           # StateFlow provider & business logic
     │   └── MainScreen.kt              # App management dashboard & 1-tap batch controls
     ├── common/
-    │   └── RecoveryKeyDialog.kt       # Shared mandatory 16-char recovery key confirmation dialog
+    │   ├── HapticManager.kt       # 3-tier haptic feedback manager
+    │   ├── PatternLockGrid.kt     # Reusable M3 3x3 unlock pattern canvas
+    │   └── RecoveryKeyDialog.kt   # Shared mandatory 16-char recovery key confirmation dialog
     ├── lock/
     │   ├── LockActivity.kt            # Dedicated full-screen lock container with zero-tap biometrics
     │   └── LockActivityState.kt       # Explicit activity lifecycle state (Idle, Launching, Visible, Dismissed)
