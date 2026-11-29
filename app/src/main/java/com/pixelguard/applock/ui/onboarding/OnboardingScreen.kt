@@ -203,7 +203,8 @@ fun OnboardingScreen(
             Text(
                 text = "Welcome to Pixel Guard",
                 style = MaterialTheme.typography.headlineMediumEmphasized,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center
             )
 
             Spacer(modifier = Modifier.height(6.dp))
@@ -432,7 +433,12 @@ fun OnboardingScreen(
                                                 .weight(1f)
                                                 .animateWidth(interactionSource)
                                         ) {
-                                            Text(text = label, style = MaterialTheme.typography.labelLargeEmphasized)
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.labelLargeEmphasized,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
                                         }
                                     },
                                     menuContent = { state ->
@@ -452,6 +458,11 @@ fun OnboardingScreen(
                         Spacer(modifier = Modifier.height(16.dp))
 
                         val focusManager = LocalFocusManager.current
+                        LaunchedEffect(selectedLockType) {
+                            if (selectedLockType == LockType.PATTERN) {
+                                focusManager.clearFocus()
+                            }
+                        }
                         if (selectedLockType == LockType.PIN) {
                             val pinWeakMessage = stringResource(R.string.onboarding_pin_weak)
                             val pinMismatchMessage = stringResource(R.string.onboarding_pin_mismatch)
@@ -528,7 +539,6 @@ fun OnboardingScreen(
                                 )
                             }
                         } else {
-                            focusManager.clearFocus()
                             val patternTooShortMsg = stringResource(R.string.onboarding_pattern_too_short)
                             val patternMismatchMsg = stringResource(R.string.onboarding_pattern_mismatch)
                             val patternDrawMsg = stringResource(R.string.onboarding_pattern_draw)
@@ -560,7 +570,7 @@ fun OnboardingScreen(
                                 Spacer(modifier = Modifier.height(12.dp))
                                 PatternLockGrid(
                                     maxSize = 236.dp,
-                                    enabled = confirmedPattern == null,
+                                    enabled = confirmedPattern == null && !isPatternErrorVisible,
                                     isHapticsEnabled = prefs.isHapticsEnabled,
                                     isAnimationsEnabled = prefs.isAnimationsEnabled,
                                     isError = isPatternErrorVisible,

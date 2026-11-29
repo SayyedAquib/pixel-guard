@@ -551,4 +551,40 @@ class MainScreenUiTest {
         composeTestRule.onNodeWithText("Google Pay").performClick()
         composeTestRule.onNodeWithText("Always Ask for Pattern").assertExists()
     }
+
+    @Test
+    fun patternModeWithTagsAndScreenOff_displaysBadgeAndOverflowTagCountCleanly() {
+        viewModel.toggleAppLock("com.google.android.apps.walletnfcrel", false)
+        viewModel.addTagToApp("com.google.android.apps.walletnfcrel", "Finance")
+        viewModel.addTagToApp("com.google.android.apps.walletnfcrel", "Work")
+        viewModel.addTagToApp("com.google.android.apps.walletnfcrel", "Daily")
+        viewModel.updatePreferences(
+            LockPreferences(
+                lockType = LockType.PATTERN,
+                isPerAppGraceEnabled = true,
+                pinOnlyPackagesJson = """["com.google.android.apps.walletnfcrel"]""",
+                appGracePeriodsJson = """{"com.google.android.apps.walletnfcrel":-2}""",
+                userCustomTagsJson = """["Finance","Work","Daily"]""",
+                appCustomTagsJson = """{"com.google.android.apps.walletnfcrel":["Finance","Work","Daily"]}""",
+                isAnimationsEnabled = false
+            )
+        )
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        composeTestRule.setContent {
+            PixelAppLockTheme {
+                MainScreen(
+                    viewModel = viewModel,
+                    onNavigateToSettings = {},
+                    onNavigateToIntruders = {},
+                    onNavigateToPermissions = {}
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Pattern • Screen Off ›").assertExists()
+        composeTestRule.onNodeWithText("#Finance").assertExists()
+        composeTestRule.onNodeWithText("#Work").assertExists()
+        composeTestRule.onNodeWithText("+1").assertExists()
+    }
 }

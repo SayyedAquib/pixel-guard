@@ -2196,3 +2196,31 @@ After removing the 16-character Master Recovery Key (ADR 071), users who unlocke
 ### Consequences
 - **Zero Lock-Screen Dead Ends Without Weakening Isolation**: Users with `BIOMETRIC_STRONG` enabled can recover or switch Passcode ↔ Pattern smoothly while preserving Night Lockdown PIN-only, brute-force lockouts, per-app PIN-only policies, and `DEVICE_CREDENTIAL` isolation.
 - **TDD & Build Verification**: Implemented via vertical TDD slices across all 4 confirmed seams (**246 / 246** tests across **19** suites pass with `0` failures, `0` skipped), `lintDebug` passes with **0 errors**, signed `app-release.apk` (**5.78 MB** / `6,056,008` bytes) builds cleanly, and deploys/launches (`MainActivity` PID `19022`) on connected Pixel 9 (`53201VDAQ00067`).
+
+---
+
+## ADR 073: Responsive UI Insets, Scrollability, Overlay Contrast & Touch Target Fixes
+### Date
+2026-11-29
+### Status
+Accepted
+### Context
+A full UI audit across all 5 screens (`LockOverlayScreen`, `SettingsScreen`, `MainScreen`, `IntruderLogsScreen`, `OnboardingScreen`), theme files, and `MainActivity`/`LockActivity` uncovered real layout, inset, scroll, wrapping, contrast, and accessibility defects—particularly soft keyboard clipping on bottom sheets, status-bar icon illegibility on OLED dark lock overlays when the OS is in Light Mode, narrow-row badge/tag crowding, and missing 48dp minimum touch targets.
+
+### Decision
+1. **Lock Screen Insets, Scrollability & Contrast (`LockOverlayScreen`, `LockActivity`, `MainActivity`, `themes.xml`)**:
+   - Wrapped `LockOverlayScreen` inside `BoxWithConstraints(systemBarsPadding())` + `verticalScroll(rememberScrollState())` + `heightIn(min = maxHeight)`, preserving vertical centering while preventing clipping/gesture-bar overlap on Pattern mode or scaled fonts; added `.systemBarsPadding()` on the decoy crash card.
+   - Converted footer actions to a `FlowRow` with `48.dp` min height and `maxLines = 1, softWrap = false`; centered `targetAppName`, warning/lockout banners, and pattern feedback; locked `PatternLockGrid` during the 400ms error flash.
+   - Boosted low-luminance sampled colors in `resolveAppBrandColor()` via `ensureDarkOverlayContrast()` and removed arbitrary `.x` substring matching.
+   - Configured explicit `SystemBarStyle.dark(...)` in `LockActivity` and reactive dark/light system bar styling in `MainActivity` (`AppGateState.Locked`), plus Light/Dark cold-start `windowBackground` alignment (`#FFF8F9FA` / `#FF0C1014`).
+2. **Settings Sheets, Badges & 48dp Touch Targets (`SettingsScreen`)**:
+   - Added `.navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())` to `ChangeCredentialSheetContent` and `.navigationBarsPadding().verticalScroll(...)` to `UnlockMethodSheetContent`, `GlobalGracePeriodSheetContent`, `ScheduleSheetContent`, and `QuickTilePauseSheetContent`.
+   - Added `onKeyboardAction` (`Next` / `Done`) submission handlers inside `ChangeCredentialSheetContent`, locked `PatternLockGrid` during 400ms error flashes, protected Hero `"Active"` & `SettingsActionRow` badges with `Modifier.weight(1f, fill = false)`, and raised `SettingsActionRow` + schedule/pause sub-rows to `>= 48.dp` touch targets.
+3. **Dashboard, Onboarding & Intruder Logs Polish (`MainScreen`, `OnboardingScreen`, `IntruderLogsScreen`)**:
+   - Added `BackHandler` to close `MainScreen`'s expanded FAB menu, bounded `"Sort"` `AssistChip` to single-line with width cap, added `Modifier.weight(1f)` + single-line truncation on Category/Tag batch strips, health gauge buttons, and `AppListItem` categories/tags/badges.
+   - Matched `SwipeToDismissBox` background clip to `segmentedShapes.shape`, migrated `shackleOffset` to layout-phase `Modifier.offset { ... }`, added `48.dp` touch targets on app & intruder delete buttons, and added `.navigationBarsPadding().imePadding()` + full-width tag dialog inputs.
+   - Centered `IntruderLogsScreen` empty state copy with `32.dp` horizontal padding, and moved `OnboardingScreen`'s `focusManager.clearFocus()` out of composition into `LaunchedEffect(selectedLockType)`.
+
+### Consequences
+- Eliminated keyboard clipping on credential sheets, status bar invisibility on Light Mode lock screens, narrow-width text crowding/badge drops, and Compose `UseOfNonLambdaOffsetOverload` lint warning.
+- **249 / 249** unit & Robolectric Compose UI tests pass across **19** suites (`0` failures, `0` skipped), `lintDebug` passes with **0 errors** (`91 warnings and 13 hints`), and signed release `app-release.apk` (**5.79 MB** / `6,072,392` bytes) builds cleanly via R8, installed (`adb install -r -d`), and launched (`MainActivity`, PID `11343`) on Pixel 9 (`53201VDAQ00067`).

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.PixelAppLock" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.PixelAppLock" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowBackground">#FFFFFFFF</item>
+        <item name="android:windowBackground">#FFF8F9FA</item>
     </style>
 
     <style name="Theme.PixelAppLock.LockOverlay" parent="Theme.PixelAppLock">

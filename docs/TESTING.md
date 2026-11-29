@@ -16,11 +16,11 @@ Pixel Guard enforces a pragmatic, high-assurance testing strategy. Because it is
   - `io.mockk:mockk:1.13.13`: Kotlin-first mocking for Android platform components and context services.
 - **Device Hardware Testing**: Android Debug Bridge (ADB) via PowerShell on Google Pixel 9 (Android 17, 120Hz display).
 
-## Test Suite Structure (246 Total Tests across 19 Suites, 100% Passing)
+## Test Suite Structure (249 Total Tests across 19 Suites, 100% Passing)
 
-### 1. Presentation & Compose UI Tests (83 tests)
+### 1. Presentation & Compose UI Tests (86 tests)
 All UI tests run via Compose UI Rule + Robolectric on the JVM with exact Pixel 9 display metrics:
-- **`MainScreenUiTest`** (20 tests):
+- **`MainScreenUiTest`** (21 tests):
   - TopAppBar header, Titan M2 armor branding, and Intruder selfie count badge.
   - Permission Banner conditionally displayed when accessibility/overlay is missing, and tap triggers navigation.
   - Permission Banner hidden when all permissions are granted.
@@ -38,8 +38,8 @@ All UI tests run via Compose UI Rule + Robolectric on the JVM with exact Pixel 9
   - Sort dropdown assist chip selecting `Locked First` sort order.
   - AppSecurityProfileSheet bottom sheet opening when app row is clicked.
   - AppSecurityProfileSheetContent selects grace period duration (e.g. 30 seconds).
-  - AppSecurityProfileSheetContent displays Category & Tags section, interactive category selector capsule, custom tags, and dynamic `"Always Ask for Pattern"` / `"Pattern ›"` badges when `LockType.PATTERN` is active.
-- **`LockOverlayScreenUiTest`** (20 tests):
+  - AppSecurityProfileSheetContent displays Category & Tags section, interactive category selector capsule, custom tags, and dynamic `"Always Ask for Pattern"` / `"Pattern ›"` badges when `LockType.PATTERN` is active, plus single-line truncation with `"+1"` overflow tag count when `"Pattern • Screen Off ›"` is shown.
+- **`LockOverlayScreenUiTest`** (22 tests):
   - Target application name, icon, and "Secured by Pixel Guard" shield badge.
   - 6-digit PIN keypad input and automatic submission on 6th digit (`MASTER_PIN_LENGTH = 6`).
   - Backspace button semantics and digit removal prior to submission.
@@ -51,7 +51,7 @@ All UI tests run via Compose UI Rule + Robolectric on the JVM with exact Pixel 9
   - Scrambled PIN keypad mode rendering all 10 digits (0-9) and re-scrambling per attempt.
   - Lockout banner isolation verifying `Verifying` / `Success` states never show lockout warnings when `currentLockout == 0`, plus 300s extended lockout `lockoutTotalSecondsProvider` rendering.
   - 3×3 Pattern Lock swipe submission (`LockType.PATTERN`), `< 4`-dot accidental swipe suppression with `"Connect at least 4 dots"` notice, lockout swipe disabling, colinear midpoint auto-connect (`0→8` includes `4`), stealth `isHidePatternPathEnabled` submission, and biometric trigger.
-  - Conditional `"Forgot Passcode?"` / `"Forgot Pattern?"` footer action when `onForgotCredential` is provided, disabled styling during active lockout, and full omission when `onForgotCredential` is null.
+  - Conditional `"Forgot Passcode?"` / `"Forgot Pattern?"` footer action when `onForgotCredential` is provided, disabled styling during active lockout, full omission when `onForgotCredential` is null, compact-viewport (`520dp`) scrollable footer reachability, and `resolveAppBrandColor()` dark-surface contrast boosting without `.x` false positives.
 - **`OnboardingScreenUiTest`** (12 tests):
   - Initial permission cards with "Required" and "Optional" badges.
   - Step 2 Master Passcode card appearance once required permissions are granted.
@@ -208,7 +208,7 @@ To maintain an instant developer feedback loop, Pixel Guard provides two testing
 | Command | Profile | Scope | Typical Test Time |
 | :--- | :--- | :--- | :--- |
 | `.\gradlew.bat testFast` | **Fast Unit Mode** | Runs pure unit, domain, repository, service, and ViewModel tests (116 tests). Automatically excludes heavyweight Compose UI tests. | **~15s** (parallelized) |
-| `.\gradlew.bat testDebugUnitTest` | **Full Assurance Suite** | Runs all **246** unit and Robolectric Compose UI tests across **19** suites (screens, services, crypto providers, state machines, and dual themes). | **~2m** (parallelized) |
+| `.\gradlew.bat testDebugUnitTest` | **Full Assurance Suite** | Runs all **249** unit and Robolectric Compose UI tests across **19** suites (screens, services, crypto providers, state machines, and dual themes). | **~2m** (parallelized) |
 | `.\gradlew.bat lintDebug` | **Static & Compose Lint** | Runs Android & Jetpack Compose `1.13.0` lint verification (must finish with 0 errors). | **~1m 50s** |
 | `.\gradlew.bat testDebugUnitTest --tests "ClassName"` | **Targeted Class** | Runs a single test class (e.g. `SessionManagerTest`, `CryptoManagerTest`). | **<3s** |
 

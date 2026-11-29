@@ -1,6 +1,10 @@
 package com.pixelguard.applock.service.overlay
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -8,7 +12,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import com.pixelguard.applock.data.model.LockType
 import com.pixelguard.applock.ui.theme.PixelAppLockTheme
@@ -552,5 +558,50 @@ class LockOverlayScreenUiTest {
 
         composeTestRule.onNodeWithText("Forgot Passcode?").assertDoesNotExist()
         composeTestRule.onNodeWithText("Forgot Pattern?").assertDoesNotExist()
+    }
+
+    @Test
+    fun patternMode_compactViewport_footerButtonsRemainScrollableAndClickable() {
+        var forgotClicks = 0
+
+        composeTestRule.setContent {
+            PixelAppLockTheme {
+                Box(modifier = Modifier.height(520.dp)) {
+                    LockOverlayScreen(
+                        targetPackage = "com.pixelguard.applock",
+                        targetAppName = "Google Authenticator Plus",
+                        targetIcon = null,
+                        isDecoyEnabled = false,
+                        isBiometricEnabled = true,
+                        lockType = LockType.PATTERN,
+                        onUnlockSuccess = {},
+                        onPinSubmitted = {},
+                        onExitToHome = {},
+                        onForgotCredential = { forgotClicks++ }
+                    )
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithText("Forgot Pattern?").performScrollTo().performClick()
+        assertThat(forgotClicks).isEqualTo(1)
+    }
+
+    @Test
+    fun resolveAppBrandColor_boostsDarkSampledColorAndDoesNotMatchArbitraryDotX() {
+        val defaultColor = Color(0xFFA8C7FA)
+        val bitmap = android.graphics.Bitmap.createBitmap(24, 24, android.graphics.Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(android.graphics.Color.rgb(18, 35, 92))
+
+        val resolved = resolveAppBrandColor(
+            packageName = "com.example.xmlviewer",
+            iconBitmap = bitmap,
+            iconDrawable = null,
+            defaultColor = defaultColor
+        )
+
+        val lum = 0.2126f * resolved.red + 0.7152f * resolved.green + 0.0722f * resolved.blue
+        assertThat(resolved).isNotEqualTo(Color(0xFF1DA1F2))
+        assertThat(lum).isAtLeast(0.28f)
     }
 }

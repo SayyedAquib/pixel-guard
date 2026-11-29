@@ -23,19 +23,26 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.draw.blur
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import com.pixelguard.applock.ui.theme.DarkSemanticColors
 import com.pixelguard.applock.ui.theme.LocalSemanticColors
 import com.pixelguard.applock.ui.theme.PixelBackgroundDark
@@ -95,8 +102,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -116,7 +126,7 @@ enum class LockVerificationState {
     Failed
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun LockOverlayScreen(
     targetPackage: String,
@@ -330,6 +340,7 @@ fun LockOverlayScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .systemBarsPadding()
                     .padding(24.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -401,22 +412,26 @@ fun LockOverlayScreen(
             }
         } else {
             // Real Modern App Lock Interface (Frosted Glass & Ambient Biometrics)
-            Box(
-                modifier = Modifier.fillMaxSize(),
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .systemBarsPadding(),
                 contentAlignment = Alignment.Center
             ) {
                 Column(
                     modifier = Modifier
-                        .fillMaxHeight()
+                        .fillMaxWidth()
                         .widthIn(max = 420.dp)
-                        .padding(horizontal = 24.dp, vertical = 36.dp),
+                        .heightIn(min = maxHeight)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 24.dp, vertical = 20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                 // Header & Target App Info
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(top = 16.dp)
+                    modifier = Modifier.padding(top = 8.dp)
                 ) {
                     val successColor = MaterialTheme.semanticColors.success
                     val auraColor = if (isUnlocked) successColor else brandColor
@@ -524,7 +539,10 @@ fun LockOverlayScreen(
                     Text(
                         text = targetAppName,
                         style = MaterialTheme.typography.headlineMediumEmphasized,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
 
                     Spacer(modifier = Modifier.height(4.dp))
@@ -568,7 +586,8 @@ fun LockOverlayScreen(
                                 Text(
                                     text = stringResource(R.string.lock_lockout_banner, currentLockout),
                                     style = MaterialTheme.typography.bodyMediumEmphasized,
-                                    color = MaterialTheme.colorScheme.error
+                                    color = MaterialTheme.colorScheme.error,
+                                    textAlign = TextAlign.Center
                                 )
                             }
                             Spacer(modifier = Modifier.height(8.dp))
@@ -615,7 +634,8 @@ fun LockOverlayScreen(
                                 Text(
                                     text = stringResource(R.string.lock_attempts_warning, attemptsUntilLockout, 30),
                                     style = MaterialTheme.typography.labelMediumEmphasized,
-                                    color = MaterialTheme.colorScheme.error
+                                    color = MaterialTheme.colorScheme.error,
+                                    textAlign = TextAlign.Center
                                 )
                             }
                         }
@@ -695,7 +715,8 @@ fun LockOverlayScreen(
                                     MaterialTheme.colorScheme.error
                                 } else {
                                     MaterialTheme.colorScheme.onSurfaceVariant
-                                }
+                                },
+                                textAlign = TextAlign.Center
                             )
                         }
                     }
@@ -918,7 +939,7 @@ fun LockOverlayScreen(
                         PatternLockGrid(
                             modifier = Modifier.offset { IntOffset(shakeOffset.value.roundToInt(), 0) },
                             maxSize = 276.dp,
-                            enabled = !isKeypadDisabled,
+                            enabled = !isKeypadDisabled && !isPatternErrorVisible,
                             isHidePath = isHidePatternPathEnabled,
                             isHapticsEnabled = isHapticsEnabled,
                             isAnimationsEnabled = isAnimationsEnabled,
@@ -1010,10 +1031,12 @@ fun LockOverlayScreen(
                 }
 
                 // Footer (Forgot Credential when eligible + Back to Home button)
-                Row(
-                    modifier = Modifier.padding(bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp, bottom = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.Center
                 ) {
                     if (onForgotCredential != null) {
                         TextButton(
@@ -1024,13 +1047,16 @@ fun LockOverlayScreen(
                                 }
                             },
                             enabled = !isKeypadDisabled,
-                            shapes = ButtonDefaults.shapes()
+                            shapes = ButtonDefaults.shapes(),
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                         ) {
                             Text(
                                 text = stringResource(
                                     if (lockType == LockType.PATTERN) R.string.lock_forgot_pattern
                                     else R.string.lock_forgot_pin
                                 ),
+                                maxLines = 1,
+                                softWrap = false,
                                 color = if (isKeypadDisabled) {
                                     MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
                                 } else {
@@ -1041,9 +1067,15 @@ fun LockOverlayScreen(
                     }
                     TextButton(
                         onClick = onExitToHome,
-                        shapes = ButtonDefaults.shapes()
+                        shapes = ButtonDefaults.shapes(),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                     ) {
-                        Text(text = stringResource(R.string.lock_exit_home), color = MaterialTheme.colorScheme.outline)
+                        Text(
+                            text = stringResource(R.string.lock_exit_home),
+                            maxLines = 1,
+                            softWrap = false,
+                            color = MaterialTheme.colorScheme.outline
+                        )
                     }
                 }
             }
@@ -1064,20 +1096,20 @@ fun resolveAppBrandColor(
     defaultColor: Color
 ): Color {
     val lower = packageName.lowercase(Locale.ROOT)
-    return when {
+    val rawColor = when {
         lower.contains("whatsapp") -> Color(0xFF25D366)
         lower.contains("instagram") -> Color(0xFFE1306C)
         lower.contains("youtube") -> Color(0xFFFF2222)
         lower.contains("telegram") -> Color(0xFF2AABEE)
-        lower.contains("twitter") || lower.contains(".x") -> Color(0xFF1DA1F2)
+        lower.contains("twitter") || lower == "com.twitter.android" || lower.endsWith(".x") -> Color(0xFF1DA1F2)
         lower.contains("chrome") -> Color(0xFF4285F4)
         lower.contains("gmail") -> Color(0xFFEA4335)
         lower.contains("spotify") -> Color(0xFF1DB954)
         lower.contains("snapchat") -> Color(0xFFFFFC00)
-        lower.contains("settings") -> Color(0xFF1A73E8)
+        lower.contains("settings") -> Color(0xFF4C8DF6)
         lower.contains("reddit") -> Color(0xFFFF4500)
-        lower.contains("discord") -> Color(0xFF5865F2)
-        lower.contains("facebook") -> Color(0xFF1877F2)
+        lower.contains("discord") -> Color(0xFF7289DA)
+        lower.contains("facebook") -> Color(0xFF4292FF)
         lower.contains("amazon") -> Color(0xFFFF9900)
         lower.contains("netflix") -> Color(0xFFE50914)
         else -> {
@@ -1119,6 +1151,18 @@ fun resolveAppBrandColor(
             }
         }
     }
+    return ensureDarkOverlayContrast(rawColor, defaultColor)
+}
+
+private fun ensureDarkOverlayContrast(color: Color, defaultColor: Color): Color {
+    val lum = 0.2126f * color.red + 0.7152f * color.green + 0.0722f * color.blue
+    if (lum >= 0.28f) return color
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(color.toArgb(), hsv)
+    if (hsv[1] < 0.05f) return defaultColor
+    hsv[2] = hsv[2].coerceAtLeast(0.84f)
+    hsv[1] = hsv[1].coerceAtMost(0.85f)
+    return Color(android.graphics.Color.HSVToColor(hsv))
 }
 
 fun resolveAppBrandColor(packageName: String, icon: Drawable?, defaultColor: Color): Color =

@@ -1,7 +1,7 @@
 # Project Memory
 
 ## Current Status
-- **App Status**: Fully functional on **Compose Material 3 `1.5.0`** (`composeBom = "2026.11.01"`, `AGP 9.5.3`, `Kotlin 2.3.20`, `Gradle 9.6.0`, `compileSdk 37.1`) with minimalist interface subtraction (ADR 068), security/lifecycle hardening (ADR 069), switchable 3×3 Pattern Lock (ADR 070), Master Recovery Key removal (ADR 071), and `BIOMETRIC_STRONG` Forgot Passcode / Pattern recovery (ADR 072), passing **246/246** tests across **19** suites, passing `lintDebug` (`0` errors, `92 warnings and 13 hints`), and signed release APK deployed (`app-release.apk`, `5.78 MB` / `6,056,008` bytes).
+- **App Status**: Fully functional on **Compose Material 3 `1.5.0`** (`composeBom = "2026.11.01"`, `AGP 9.5.3`, `Kotlin 2.3.20`, `Gradle 9.6.0`, `compileSdk 37.1`) with minimalist interface subtraction (ADR 068), security/lifecycle hardening (ADR 069), switchable 3×3 Pattern Lock (ADR 070), Master Recovery Key removal (ADR 071), `BIOMETRIC_STRONG` Forgot Passcode / Pattern recovery (ADR 072), and full-app responsive UI/insets/contrast fixes (ADR 073), passing **249/249** tests across **19** suites, passing `lintDebug` (`0` errors, `91 warnings and 13 hints`), and signed release APK compiled (`app-release.apk`, `5.79 MB` / `6,072,392` bytes).
 - **Display Status**: Native Pixel 9 LTPO Actua Smooth Display enabled (dynamic 1Hz–120Hz VRR pacing, saving battery when static and boosting to 120Hz during touch/scroll).
 - **Battery & Thermal Footprint**: Ultra-low CPU wakeups (`UsageStatsManager` adaptive 200ms active / 350ms steady-state polling on `Dispatchers.Default`, Main-thread dispatch only on package transition or active interception, screen-off monitoring suspension, Camera ISP 10s monotonic cooldown).
 - **Biometric Status**: Zero-tap Pixel 9 ultrasonic fingerprint / Face Unlock prompts automatically on locked app open with custom 6-digit Passcode (`LockType.PIN`) or 3×3 Pattern (`LockType.PATTERN`) fallback.
@@ -540,9 +540,13 @@
         - **Guardrail Policy & ViewModel Flow**: Added `SessionManager.canUseBiometricReset(...)` (requiring biometrics enabled + strong hardware enrolled + Night PIN-only inactive + not locked out) and `MainViewModel.completeSelfBiometricReset()` / `consumePendingCredentialReset()` / `recordSelfBiometricFailure()` built via vertical TDD slices.
         - **Self-Lock & Settings Reset UI**: Added conditional `"Forgot Passcode?"` / `"Forgot Pattern?"` footer trigger to `LockOverlayScreen` (wired on Pixel Guard's self-lock screen in `MainActivity` only), Step 1 `"Verify with Fingerprint / Face"` fallback and pre-verified `"Switch to Passcode/Pattern instead"` toggle inside `ChangeCredentialSheetContent`, and auto-opening Settings reset sheet handling in `SettingsScreen`. Separated `BiometricPrompt` cancellation (`suppressResumeBiometricOnce`) from unrecognized attempts (`SessionManager` rate-limiting + intruder capture).
         - **Verification & Deployment**: Expanded suite to **246 / 246** passing tests across **19** suites (`0` failures, `0` skipped), `lintDebug` passed with **0 errors** (`92 warnings and 13 hints`), signed release APK compiled (`app-release.apk`, **5.78 MB** / `6,056,008` bytes), installed (`adb install -r -d`), and launched (`MainActivity`, PID `19022`) on Pixel 9 (`53201VDAQ00067`).
+    24. **Full-App UI Audit & Insets, Scroll, Contrast & Touch Target Fixes (ADR 073)**:
+        - **Lock Screen & System Bars**: Added `systemBarsPadding()` + `verticalScroll` + centered `FlowRow` footer in `LockOverlayScreen`, boosted dark sampled `resolveAppBrandColor()` contrast on `#000000`, centered long app names & error banners, set explicit `SystemBarStyle.dark` on `LockActivity` and reactive dark/light bars on `MainActivity` (`AppGateState.Locked`), and aligned Light/Dark `themes.xml` cold-start backgrounds.
+        - **Settings, Dashboard, Intruder Logs & Onboarding**: Added `.navigationBarsPadding().imePadding().verticalScroll(...)` across Settings & Profile bottom sheets, `onKeyboardAction` support in `ChangeCredentialSheetContent`, `Modifier.weight(1f, fill = false)` hero/row badge clipping protection, `48.dp` min touch targets on action rows & delete buttons, `BackHandler` for dashboard FAB menu, `segmentedShapes.shape` swipe clipping, layout-phase `Modifier.offset { ... }`, centered `IntruderLogsScreen` empty state copy, and `LaunchedEffect(selectedLockType)` focus clearing in `OnboardingScreen`.
+        - **Verification & Deployment**: Expanded suite to **249 / 249** passing tests across **19** suites (`0` failures, `0` skipped), `lintDebug` passed with **0 errors** (`91 warnings and 13 hints`), signed release APK compiled (`app-release.apk`, **5.79 MB** / `6,072,392` bytes), installed (`adb install -r -d` -> `Success`), and launched (`MainActivity`, PID `11343`) on connected Pixel 9 (`53201VDAQ00067`).
 
 ## Next Steps
-- Smoke-test Forgot Passcode / Pattern biometric recovery on Pixel 9 across Self-Lock Screen and Settings (both PIN and Pattern).
+- Inspect Light Mode lock screen system bars, Settings keyboard sheets, Forgot Passcode/Pattern biometric flow, and tagged app rows on Pixel 9 (`53201VDAQ00067`).
 
 ## Things to Be Careful About
 - Never run Gradle without setting `$env:JAVA_HOME` and `$env:ANDROID_HOME`.
@@ -552,9 +556,9 @@
 
 ## Session Handoff
 - Repository state:
-  - Unit & Compose UI Tests: **246** tests passing across **19** test suites (`0` failures, `0` skipped).
-  - Lint: `.\gradlew.bat lintDebug` passes with **0 errors** (`92 warnings and 13 hints`, exit code **0**).
+  - Unit & Compose UI Tests: **249** tests passing across **19** test suites (`0` failures, `0` skipped).
+  - Lint: `.\gradlew.bat lintDebug` passes with **0 errors** (`91 warnings and 13 hints`, exit code **0**).
   - Instrumented Test Baseline: `KeyStoreInstrumentedTest.kt` in `app/src/androidTest/`.
-  - Production Build: Signed minified release binary compiled via R8 (`app\build\outputs\apk\release\app-release.apk`, **5.78 MB** / `6,056,008` bytes).
+  - Production Build: Signed minified release binary compiled via R8 (`app\build\outputs\apk\release\app-release.apk`, **5.79 MB** / `6,072,392` bytes).
   - Zero cloud leakage, zero hardcoded secrets, zero ephemeral clutter in workspace root.
 

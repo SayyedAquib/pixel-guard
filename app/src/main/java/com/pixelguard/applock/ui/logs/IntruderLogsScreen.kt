@@ -63,6 +63,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
@@ -137,7 +139,12 @@ fun IntruderLogsScreen(
                     .padding(padding),
                 contentAlignment = Alignment.Center
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     Box(
                         modifier = Modifier
                             .size(76.dp)
@@ -155,13 +162,15 @@ fun IntruderLogsScreen(
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
                         text = stringResource(R.string.intruders_empty_title),
-                        style = MaterialTheme.typography.titleMediumEmphasized
+                        style = MaterialTheme.typography.titleMediumEmphasized,
+                        textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = stringResource(R.string.intruders_empty_desc),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
                     )
                 }
             }
@@ -207,7 +216,9 @@ fun IntruderLogsScreen(
             title = {
                 Text(
                     text = "Attempted: ${record.targetAppName}",
-                    style = MaterialTheme.typography.titleLargeEmphasized
+                    style = MaterialTheme.typography.titleLargeEmphasized,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             },
             text = {
@@ -412,7 +423,7 @@ fun IntruderRecordCard(
                 IconButton(
                     onClick = onDelete,
                     shapes = IconButtonDefaults.shapes(),
-                    modifier = Modifier.size(44.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         painter = PixelGuardIcons.Outlined.Delete,
@@ -425,7 +436,9 @@ fun IntruderRecordCard(
     ) {
         Text(
             text = "Attempted: ${record.targetAppName}",
-            style = MaterialTheme.typography.titleSmallEmphasized
+            style = MaterialTheme.typography.titleSmallEmphasized,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

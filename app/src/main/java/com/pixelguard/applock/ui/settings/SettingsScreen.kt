@@ -30,9 +30,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -44,6 +47,8 @@ import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.annotation.DrawableRes
@@ -279,7 +284,8 @@ fun SettingsScreen(
                             Text(
                                 text = if (hasSecurityVulnerability) "Extra Protection Recommended" else "Your Apps are Protected",
                                 style = MaterialTheme.typography.titleMediumEmphasized,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Box(
@@ -611,8 +617,9 @@ fun SettingsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
                             .clickable { showScheduleSheet = true }
-                            .padding(start = 52.dp, top = 4.dp, bottom = 4.dp),
+                            .padding(start = 52.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
@@ -688,8 +695,9 @@ fun SettingsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
                             .clickable { showQuickTilePauseSheet = true }
-                            .padding(start = 52.dp, top = 2.dp, bottom = 4.dp),
+                            .padding(start = 52.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
@@ -1013,8 +1021,10 @@ fun UnlockMethodSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp)
-            .padding(bottom = 32.dp),
+            .padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1139,11 +1149,48 @@ fun ChangeCredentialSheetContent(
         }
     }
     val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
+    val context = LocalContext.current
     val pinStepProgress by animateFloatAsState(
         targetValue = if (!isCurrentVerified) 0.5f else 1.0f,
         animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "change_pin_step"
     )
+
+    fun submitCurrentPin() {
+        if (currentPin.length != 6) {
+            error = "Current passcode must be 6 digits"
+            return
+        }
+        focusManager.clearFocus()
+        scope.launch {
+            val isValid = onVerifyCurrentCredential?.invoke(currentPin) ?: true
+            if (isValid) {
+                isCurrentVerified = true
+                error = null
+            } else {
+                val remainingLockout = com.pixelguard.applock.domain.usecase.SessionManager.getRemainingLockoutSeconds(context.packageName)
+                error = if (remainingLockout > 0) {
+                    "Too many failed attempts. Locked out for ${remainingLockout}s"
+                } else {
+                    "Current passcode is incorrect"
+                }
+            }
+        }
+    }
+
+    fun submitNewPin() {
+        focusManager.clearFocus()
+        if (newPin.length != 6) {
+            error = "Passcode must be exactly 6 digits"
+        } else if (isWeakPin(newPin)) {
+            error = "PIN is too weak or sequential (e.g. 123456, 000000). Choose a stronger PIN."
+        } else if (newPin != confirmPin) {
+            error = "Passcodes do not match"
+        } else {
+            onSaveCredentialWithType(activeTargetType, newPin)
+        }
+    }
 
     val sheetTitle = when {
         currentLockType != activeTargetType -> {
@@ -1164,8 +1211,11 @@ fun ChangeCredentialSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .navigationBarsPadding()
+            .imePadding()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp)
-            .padding(bottom = 32.dp),
+            .padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         LinearWavyProgressIndicator(
@@ -1211,6 +1261,9 @@ fun ChangeCredentialSheetContent(
                         keyboardType = KeyboardType.NumberPassword,
                         imeAction = ImeAction.Done
                     ),
+                    onKeyboardAction = {
+                        if (currentPin.length == 6) submitCurrentPin()
+                    },
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1221,7 +1274,7 @@ fun ChangeCredentialSheetContent(
                 ) {
                     PatternLockGrid(
                         maxSize = 236.dp,
-                        enabled = !isVerifyingCurrent,
+                        enabled = !isVerifyingCurrent && !isVerifyPatternError,
                         isHapticsEnabled = isHapticsEnabled,
                         isAnimationsEnabled = isAnimationsEnabled,
                         isError = isVerifyPatternError,
@@ -1245,7 +1298,7 @@ fun ChangeCredentialSheetContent(
                                     error = null
                                 } else {
                                     val remainingLockout = com.pixelguard.applock.domain.usecase.SessionManager.getRemainingLockoutSeconds(
-                                        com.pixelguard.applock.AppLockApplication.instance.packageName
+                                        context.packageName
                                     )
                                     error = if (remainingLockout > 0) {
                                         "Too many failed attempts. Locked out for ${remainingLockout}s"
@@ -1300,6 +1353,7 @@ fun ChangeCredentialSheetContent(
                         keyboardType = KeyboardType.NumberPassword,
                         imeAction = ImeAction.Next
                     ),
+                    onKeyboardAction = { focusManager.moveFocus(FocusDirection.Down) },
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1313,6 +1367,9 @@ fun ChangeCredentialSheetContent(
                         keyboardType = KeyboardType.NumberPassword,
                         imeAction = ImeAction.Done
                     ),
+                    onKeyboardAction = {
+                        if (newPin.length == 6 && confirmPin.length == 6) submitNewPin()
+                    },
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1346,7 +1403,7 @@ fun ChangeCredentialSheetContent(
                     Spacer(modifier = Modifier.height(10.dp))
                     PatternLockGrid(
                         maxSize = 236.dp,
-                        enabled = confirmedPattern == null,
+                        enabled = confirmedPattern == null && !isNewPatternError,
                         isHapticsEnabled = isHapticsEnabled,
                         isAnimationsEnabled = isAnimationsEnabled,
                         isError = isNewPatternError,
@@ -1447,26 +1504,7 @@ fun ChangeCredentialSheetContent(
             if (!isCurrentVerified && currentLockType == LockType.PIN) {
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(
-                    onClick = {
-                        if (currentPin.length != 6) {
-                            error = "Current passcode must be 6 digits"
-                            return@Button
-                        }
-                        scope.launch {
-                            val isValid = onVerifyCurrentCredential?.invoke(currentPin) ?: true
-                            if (isValid) {
-                                isCurrentVerified = true
-                                error = null
-                            } else {
-                                val remainingLockout = com.pixelguard.applock.domain.usecase.SessionManager.getRemainingLockoutSeconds(com.pixelguard.applock.AppLockApplication.instance.packageName)
-                                error = if (remainingLockout > 0) {
-                                    "Too many failed attempts. Locked out for ${remainingLockout}s"
-                                } else {
-                                    "Current passcode is incorrect"
-                                }
-                            }
-                        }
-                    },
+                    onClick = { submitCurrentPin() },
                     shapes = ButtonDefaults.shapes(),
                     enabled = currentPin.length == 6
                 ) {
@@ -1475,17 +1513,7 @@ fun ChangeCredentialSheetContent(
             } else if (isCurrentVerified && activeTargetType == LockType.PIN) {
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(
-                    onClick = {
-                        if (newPin.length != 6) {
-                            error = "Passcode must be exactly 6 digits"
-                        } else if (isWeakPin(newPin)) {
-                            error = "PIN is too weak or sequential (e.g. 123456, 000000). Choose a stronger PIN."
-                        } else if (newPin != confirmPin) {
-                            error = "Passcodes do not match"
-                        } else {
-                            onSaveCredentialWithType(activeTargetType, newPin)
-                        }
-                    },
+                    onClick = { submitNewPin() },
                     shapes = ButtonDefaults.shapes(),
                     enabled = newPin.length == 6 && confirmPin.length == 6
                 ) {
@@ -1526,8 +1554,10 @@ fun GlobalGracePeriodSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp)
-            .padding(bottom = 32.dp),
+            .padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1597,8 +1627,10 @@ fun ScheduleSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp)
-            .padding(bottom = 32.dp),
+            .padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1850,7 +1882,13 @@ private fun HourPresetButtonGroup(
                             .animateWidth(interactionSource),
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
                     ) {
-                        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 },
                 menuContent = { state ->
@@ -1889,8 +1927,10 @@ fun QuickTilePauseSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp)
-            .padding(bottom = 32.dp),
+            .padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2225,7 +2265,9 @@ fun SettingsActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick() },
+            .defaultMinSize(minHeight = 48.dp)
+            .clickable { onClick() }
+            .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -2247,7 +2289,8 @@ fun SettingsActionRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMediumEmphasized
+                    style = MaterialTheme.typography.titleMediumEmphasized,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
                 if (badgeText != null) {
                     Spacer(modifier = Modifier.width(8.dp))

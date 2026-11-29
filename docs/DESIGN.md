@@ -224,10 +224,14 @@ Defined in [`Shape.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com
 - **Keypad Dynamic Reshuffle**: Keypad positions re-scramble per verification attempt when scramble mode is enabled, preventing shoulder-surfing or smudge detection.
 
 ### Unified Unlock Method & Credential Change Sheet
-- **Modal Architecture**: `UnlockMethodSheetContent` and `ChangeCredentialSheetContent` (with `ChangePinSheetContent` compatibility wrapper) share a single `ModalBottomSheet` container in `SettingsScreen`.
+- **Modal Architecture**: `UnlockMethodSheetContent` and `ChangeCredentialSheetContent` (with `ChangePinSheetContent` compatibility wrapper) share a single `ModalBottomSheet` container in `SettingsScreen`. All Settings modal sheets use `.navigationBarsPadding().verticalScroll(...)` (plus `.imePadding()` and IME `Next`/`Done` keyboard actions on `ChangeCredentialSheetContent`) so inputs and action buttons remain reachable above software keyboards and navigation bars.
 - **Two-Stage Verification, Biometric Reset & Switch Flow**:
   1. *Step 1: Current Credential or Hardware Biometric Challenge*: Verifies the active credential (`OutlinedSecureTextField` for `PIN` or `PatternLockGrid` for `PATTERN`) via rate-limited PBKDF2 hash verification, or offers `"Verify with Fingerprint / Face"` (`BIOMETRIC_STRONG`) when allowed by `SessionManager.canUseBiometricReset()`.
   2. *Step 2: New Credential Setup*: Enters/confirms a new 6-digit passcode (weak-PIN validated) or draws/confirms a 3×3 pattern (min 4 dots). When launched pre-verified from Pixel Guard's self-lock `"Forgot Passcode?"` / `"Forgot Pattern?"` footer action, opens directly on Step 2 with a `"Switch to Pattern instead"` / `"Switch to Passcode instead"` toggle and atomically commits the chosen credential + `LockType` with a confirmation toast.
+
+### Responsive Lock Overlay, Contrast & System Bar Isolation
+- **Safe Scrollable Layout (`LockOverlayScreen`)**: Wrapped in `BoxWithConstraints(systemBarsPadding())` + `verticalScroll(...)` + `heightIn(min = maxHeight)` with centered multi-word titles, `FlowRow` 48dp footer buttons, and `ensureDarkOverlayContrast()` so dark sampled app icons stay legible on `#000000` dark surfaces.
+- **Light Mode Status Bar Consistency**: `LockActivity` configures `SystemBarStyle.dark(TRANSPARENT)` and `MainActivity` toggles light/dark system bar icons dynamically when `AppGateState.Locked` displays the dark overlay.
 
 ### Intruder Selfies Hub & Evidence Quick-Action
 - **Settings Hub Action Row**: Integrated within the Privacy & Safety card. Toggling Intruder Selfies on immediately renders a "View Intruder Photos" action row with real-time unauthorized attempt counter badge, directly linking to the evidence viewer (`Destinations.INTRUDERS`).

@@ -1,5 +1,6 @@
 package com.pixelguard.applock.ui.main
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -32,9 +33,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -124,6 +128,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
@@ -188,6 +193,9 @@ fun MainScreen(
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val listState = rememberLazyListState()
     var fabMenuExpanded by remember { mutableStateOf(false) }
+    BackHandler(enabled = fabMenuExpanded) {
+        fabMenuExpanded = false
+    }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -474,10 +482,14 @@ fun MainScreen(
                                 hapticManager.tapClick(prefs.isHapticsEnabled)
                                 sortMenuExpanded = true
                             },
+                            modifier = Modifier.widthIn(max = 172.dp),
                             label = {
                                 Text(
                                     text = "${stringResource(R.string.main_sort_by)}: $sortLabel",
-                                    style = MaterialTheme.typography.labelMediumEmphasized
+                                    style = MaterialTheme.typography.labelMediumEmphasized,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             },
                             leadingIcon = {
@@ -707,7 +719,10 @@ fun MainScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Box(
                                     modifier = Modifier
                                         .size(8.dp)
@@ -721,9 +736,12 @@ fun MainScreen(
                                 Text(
                                     text = "$lockedInCategory of ${categoryApps.size} protected",
                                     style = MaterialTheme.typography.bodyMediumEmphasized,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            Spacer(modifier = Modifier.width(8.dp))
 
                             BatchLockButtonGroup(
                                 lockedInGroup = lockedInCategory,
@@ -767,7 +785,10 @@ fun MainScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Box(
                                     modifier = Modifier
                                         .size(8.dp)
@@ -781,9 +802,12 @@ fun MainScreen(
                                 Text(
                                     text = "$lockedInTag of ${tagApps.size} in #$currentTag",
                                     style = MaterialTheme.typography.bodyMediumEmphasized,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            Spacer(modifier = Modifier.width(8.dp))
 
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1073,9 +1097,11 @@ fun AppSecurityProfileSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp)
-            .padding(bottom = 32.dp)
+            .navigationBarsPadding()
+            .imePadding()
             .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp)
+            .padding(bottom = 24.dp)
     ) {
         // Header: Icon, Name, Package & Lock Switch
         Row(
@@ -1109,12 +1135,16 @@ fun AppSecurityProfileSheetContent(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = target.appName,
-                    style = MaterialTheme.typography.titleLargeEmphasized
+                    style = MaterialTheme.typography.titleLargeEmphasized,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = target.packageName,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             Switch(
@@ -1280,7 +1310,7 @@ fun AppSecurityProfileSheetContent(
                         InputChip(
                             selected = true,
                             onClick = { onRemoveTag(tag) },
-                            label = { Text("#$tag", style = MaterialTheme.typography.labelSmall) },
+                            label = { Text("#$tag", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
                             shapes = InputChipDefaults.shapes(),
                             trailingIcon = {
                                 Icon(
@@ -1295,7 +1325,7 @@ fun AppSecurityProfileSheetContent(
                     item {
                         AssistChip(
                             onClick = { showAddTagDialog = true },
-                            label = { Text("+ Add Tag", style = MaterialTheme.typography.labelSmall) },
+                            label = { Text("+ Add Tag", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
                             leadingIcon = {
                                 Icon(
                                     painter = PixelGuardIcons.Outlined.Add,
@@ -1531,7 +1561,9 @@ fun AppSecurityProfileSheetContent(
                         }
                         Text(
                             text = chipLabel,
-                            style = if (selected) MaterialTheme.typography.labelMediumEmphasized else MaterialTheme.typography.labelMedium
+                            style = if (selected) MaterialTheme.typography.labelMediumEmphasized else MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -1627,7 +1659,8 @@ fun AddTagToAppDialog(
                     shape = MaterialTheme.shapes.medium,
                     lineLimits = TextFieldLineLimits.SingleLine,
                     isError = inputError != null,
-                    supportingText = inputError?.let { { Text(it, color = MaterialTheme.colorScheme.error) } }
+                    supportingText = inputError?.let { { Text(it, color = MaterialTheme.colorScheme.error) } },
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         },
@@ -1706,7 +1739,8 @@ fun CreateTagDialog(
                     shape = MaterialTheme.shapes.medium,
                     lineLimits = TextFieldLineLimits.SingleLine,
                     isError = tagError != null,
-                    supportingText = tagError?.let { { Text(it, color = MaterialTheme.colorScheme.error) } }
+                    supportingText = tagError?.let { { Text(it, color = MaterialTheme.colorScheme.error) } },
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         },
@@ -1838,7 +1872,9 @@ fun SecurityHealthGaugeCard(
                 Text(
                     text = statusText,
                     style = MaterialTheme.typography.titleMediumEmphasized,
-                    color = gaugeColor
+                    color = gaugeColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
 
                 Spacer(modifier = Modifier.height(2.dp))
@@ -1846,7 +1882,9 @@ fun SecurityHealthGaugeCard(
                 Text(
                     text = "$lockedCount of ${allApps.size} apps secured",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
 
                 if (unprotectedSensitiveCount > 0) {
@@ -1862,7 +1900,9 @@ fun SecurityHealthGaugeCard(
                         Text(
                             text = "$unprotectedSensitiveCount critical at risk",
                             style = MaterialTheme.typography.labelSmallEmphasized,
-                            color = amberColor
+                            color = amberColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -1889,7 +1929,9 @@ fun SecurityHealthGaugeCard(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = if (unprotectedSensitiveCount > 0) "Lock Critical" else "Protect Sensitive",
-                        style = MaterialTheme.typography.labelMediumEmphasized
+                        style = MaterialTheme.typography.labelMediumEmphasized,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
 
@@ -1904,7 +1946,9 @@ fun SecurityHealthGaugeCard(
                     ) {
                         Text(
                             text = "Unlock All",
-                            style = MaterialTheme.typography.labelSmall
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
 
@@ -1974,7 +2018,9 @@ private fun BatchLockButtonGroup(
                     ) {
                         Text(
                             text = lockLabel,
-                            style = MaterialTheme.typography.labelMediumEmphasized
+                            style = MaterialTheme.typography.labelMediumEmphasized,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 },
@@ -2003,7 +2049,9 @@ private fun BatchLockButtonGroup(
                     ) {
                         Text(
                             text = unlockLabel,
-                            style = MaterialTheme.typography.labelMedium
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 },
@@ -2055,6 +2103,13 @@ fun AppListItem(
 
     val coroutineScope = rememberCoroutineScope()
     val dismissState = rememberSwipeToDismissBoxState()
+    val segmentedShapes = ListItemDefaults.segmentedShapes(index = index, count = totalCount)
+    val segmentedColors = ListItemDefaults.segmentedColors(
+        containerColor = if (app.isLocked)
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
+        else
+            MaterialTheme.colorScheme.surfaceContainerLow
+    )
 
     SwipeToDismissBox(
         state = dismissState,
@@ -2087,7 +2142,7 @@ fun AppListItem(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .clip(MaterialTheme.shapes.large)
+            .clip(segmentedShapes.shape)
             .background(bgColor)
             .padding(horizontal = 20.dp),
         contentAlignment = alignment
@@ -2130,13 +2185,6 @@ fun AppListItem(
     }
         }
     ) {
-        val segmentedShapes = ListItemDefaults.segmentedShapes(index = index, count = totalCount)
-        val segmentedColors = ListItemDefaults.segmentedColors(
-            containerColor = if (app.isLocked)
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
-            else
-                MaterialTheme.colorScheme.surfaceContainerLow
-        )
         SegmentedListItem(
             onClick = onOpenProfile,
             shapes = segmentedShapes,
@@ -2175,7 +2223,10 @@ fun AppListItem(
                     Text(
                         text = app.category.displayName,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     if (app.customTags.isNotEmpty()) {
                         app.customTags.take(2).forEach { tag ->
@@ -2188,7 +2239,9 @@ fun AppListItem(
                                 Text(
                                     text = "#$tag",
                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
@@ -2196,7 +2249,9 @@ fun AppListItem(
                             Text(
                                 text = "+${app.customTags.size - 2}",
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                color = MaterialTheme.colorScheme.outline
+                                color = MaterialTheme.colorScheme.outline,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -2253,7 +2308,9 @@ fun AppListItem(
                                     style = MaterialTheme.typography.labelSmallEmphasized,
                                     color = if (isPinOnly) MaterialTheme.colorScheme.tertiary
                                         else if (appGraceSeconds != null) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.outline
+                                        else MaterialTheme.colorScheme.outline,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
@@ -2263,7 +2320,7 @@ fun AppListItem(
                     IconButton(
                         onClick = onToggle,
                         shapes = IconButtonDefaults.shapes(),
-                        modifier = Modifier.size(44.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             painter = if (app.isLocked) PixelGuardIcons.Filled.Lock else PixelGuardIcons.Outlined.LockOpen,
@@ -2271,7 +2328,7 @@ fun AppListItem(
                             tint = if (app.isLocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                             modifier = if (isAnimationsEnabled) {
                                 Modifier
-                                    .offset(y = shackleOffset)
+                                    .offset { IntOffset(0, shackleOffset.roundToPx()) }
                                     .graphicsLayer {
                                         scaleX = lockScale
                                         scaleY = lockScale

@@ -1,6 +1,7 @@
 package com.pixelguard.applock.ui.settings
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -110,6 +111,7 @@ class SettingsScreenUiTest {
         }
 
         composeTestRule.onNodeWithText("Extra Protection Recommended").assertExists()
+        composeTestRule.onNodeWithText("Active").assertIsDisplayed()
         composeTestRule.onNodeWithText("Turn on Phone Settings Protection and App Switcher Blurring to stay fully secure").assertExists()
     }
 
