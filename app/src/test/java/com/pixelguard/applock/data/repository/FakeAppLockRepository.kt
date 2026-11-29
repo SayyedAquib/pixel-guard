@@ -76,24 +76,18 @@ class FakeAppLockRepository(
         return _hasPinSetFlow.value
     }
 
-    private var storedRecoveryCode: String? = null
-
-    override suspend fun setPin(newPin: String): String {
+    override suspend fun setPin(newPin: String) {
         storedPin = newPin
-        storedRecoveryCode = "ABCD-EFGH-JKLM-NPQR"
         _hasPinSetFlow.value = true
-        return storedRecoveryCode!!
     }
 
-    override suspend fun setCredential(lockType: LockType, secret: String): String {
+    override suspend fun setCredential(lockType: LockType, secret: String) {
         if (lockType == LockType.PATTERN && !PatternUtils.isValidPattern(secret)) {
             throw IllegalArgumentException("Invalid unlock pattern: connect at least 4 distinct dots")
         }
         storedPin = secret
-        storedRecoveryCode = "ABCD-EFGH-JKLM-NPQR"
         _preferences.value = _preferences.value.copy(lockType = lockType)
         _hasPinSetFlow.value = true
-        return storedRecoveryCode!!
     }
 
     override suspend fun verifyPinResult(inputPin: String, packageName: String?): VerifyPinResult {
@@ -106,21 +100,6 @@ class FakeAppLockRepository(
 
     override suspend fun verifyPin(inputPin: String): Boolean {
         return storedPin != null && storedPin == inputPin
-    }
-
-    override suspend fun verifyRecoveryCode(code: String): Boolean {
-        return storedRecoveryCode != null && storedRecoveryCode?.replace("-", "")?.equals(code.replace("-", ""), ignoreCase = true) == true
-    }
-
-    override suspend fun resetWithRecoveryCode(code: String): Boolean {
-        return if (verifyRecoveryCode(code)) {
-            storedPin = null
-            storedRecoveryCode = null
-            _hasPinSetFlow.value = false
-            true
-        } else {
-            false
-        }
     }
 
     override suspend fun getInstalledApps(): List<AppItem> {
@@ -247,7 +226,7 @@ class FakeAppLockRepository(
         _preferences.value = current.copy(appCustomTagsJson = appTagsObj.toString())
     }
 
-    override suspend fun exportEncryptedDiagnostics(recoveryKey: String): java.io.File {
+    override suspend fun exportEncryptedDiagnostics(passphrase: String): java.io.File {
         val temp = java.io.File.createTempFile("diag_test", ".pgdiag")
         temp.writeText("fake_encrypted_payload")
         return temp

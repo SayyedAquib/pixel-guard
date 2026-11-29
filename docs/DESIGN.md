@@ -180,7 +180,7 @@ Defined in [`Shape.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com
 - Supports formatted positional parameters (e.g. `main_filter_locked_only`, `lock_attempts_warning`, `lock_decoy_keeps_stopping`) ensuring natural translation flow across international locales.
 
 ### Diagnostic Audit Export Modal
-- `AlertDialog` prompting for the user's 16-character offline recovery key with monospace formatting.
+- `AlertDialog` prompting for a user-chosen export passphrase (`OutlinedSecureTextField`, minimum 6 characters).
 - Derives AES-256-GCM encryption key on-device via PBKDF2 without transmitting data to any cloud service.
 - Dispatches encrypted `.pgdiag` payload securely via `androidx.core.content.FileProvider` and standard Android `ACTION_SEND` share sheet.
 
@@ -223,18 +223,11 @@ Defined in [`Shape.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com
 - **6-Dot Geometry**: 6 individual M3 `MotionScheme` spring-animated indicator dots (`MASTER_PIN_LENGTH = 6`) triggering a scale bloom (`1.25f` to `1.0f`) on fill, and coordinated 3-stage failure shake and dissolve.
 - **Keypad Dynamic Reshuffle**: Keypad positions re-scramble per verification attempt when scramble mode is enabled, preventing shoulder-surfing or smudge detection.
 
-### Master Recovery Key Presentation Dialog (Onboarding)
-- **Modal Architecture**: Rendered upon successful Step 2 passcode creation.
-- **Monospace Container**: 16-character alphanumeric key rendered in unambiguous base32 (`XXXX-XXXX-XXXX-XXXX`), set in `FontFamily.Monospace` with `1.5.sp` letter spacing and high-contrast primary accent.
-- **One-Tap Clipboard Copy**: Outlined button with dynamic "Copied to Clipboard!" haptic state.
-- **Explicit User Commitment**: Dismissal requires tapping "I Have Saved My Recovery Key", ensuring the user acknowledges safeguarding their offline recovery credentials.
-
 ### Unified Unlock Method & Credential Change Sheet
 - **Modal Architecture**: `UnlockMethodSheetContent` and `ChangeCredentialSheetContent` (with `ChangePinSheetContent` compatibility wrapper) share a single `ModalBottomSheet` container in `SettingsScreen`.
-- **Three-Stage Verification & Switch Flow**:
+- **Two-Stage Verification & Switch Flow**:
   1. *Step 1: Current Credential Challenge*: Verifies the active credential (`OutlinedSecureTextField` for `PIN` or `PatternLockGrid` for `PATTERN`) via rate-limited PBKDF2 hash verification.
-  2. *Step 2: New Credential Setup*: Enters/confirms a new 6-digit passcode (weak-PIN validated) or draws/confirms a 3×3 pattern (min 4 dots).
-  3. *Step 3: Recovery Key Rotation*: Atomically commits the credential + `LockType` and displays the rotated 16-character Recovery Key in `RecoveryKeyConfirmationDialog`.
+  2. *Step 2: New Credential Setup*: Enters/confirms a new 6-digit passcode (weak-PIN validated) or draws/confirms a 3×3 pattern (min 4 dots), atomically committing the credential + `LockType` with a confirmation toast.
 
 ### Intruder Selfies Hub & Evidence Quick-Action
 - **Settings Hub Action Row**: Integrated within the Privacy & Safety card. Toggling Intruder Selfies on immediately renders a "View Intruder Photos" action row with real-time unauthorized attempt counter badge, directly linking to the evidence viewer (`Destinations.INTRUDERS`).

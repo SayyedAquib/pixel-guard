@@ -86,8 +86,7 @@ com.pixelguard.applock/
     │   └── MainScreen.kt              # App management dashboard & 1-tap batch controls
     ├── common/
     │   ├── HapticManager.kt       # 3-tier haptic feedback manager
-    │   ├── PatternLockGrid.kt     # Reusable M3 3x3 unlock pattern canvas
-    │   └── RecoveryKeyDialog.kt   # Shared mandatory 16-char recovery key confirmation dialog
+    │   └── PatternLockGrid.kt     # Reusable M3 3x3 unlock pattern canvas
     ├── lock/
     │   ├── LockActivity.kt            # Dedicated full-screen lock container with zero-tap biometrics
     │   └── LockActivityState.kt       # Explicit activity lifecycle state (Idle, Launching, Visible, Dismissed)

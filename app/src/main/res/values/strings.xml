@@ -51,10 +51,6 @@
     <string name="onboarding_pin_mismatch">Passcodes do not match</string>
     <string name="onboarding_pin_weak">Passcode is too simple. Avoid repetitive or sequential digits.</string>
     <string name="onboarding_btn_save_pin">Save Passcode &amp; Finish</string>
-    <string name="onboarding_recovery_title">Save Master Recovery Key</string>
-    <string name="onboarding_recovery_desc">Keep this 16-character recovery key in a safe place. If you forget your passcode or security data is reset, this key is the only way to regain access.</string>
-    <string name="onboarding_btn_copy_recovery">Copy Recovery Key</string>
-    <string name="onboarding_btn_confirm_recovery">I Have Saved My Recovery Key</string>
     <string name="onboarding_step2_pattern_title">Step 2: Create Pattern</string>
     <string name="onboarding_step2_pattern_desc">Draw a pattern connecting at least 4 dots to unlock apps and manage settings</string>
     <string name="onboarding_pattern_draw">Draw an unlock pattern (at least 4 dots)</string>
@@ -169,8 +165,6 @@
     <string name="lock_pattern_wrong">Wrong pattern. Try again.</string>
     <string name="gate_error_title">Unable to Load Security State</string>
     <string name="gate_error_retry">Retry</string>
-    <string name="settings_recovery_rotated_desc">Your passcode has been updated and a new 16-character recovery key was generated. Your previous recovery key is no longer valid—save this new key in a safe place.</string>
-    <string name="settings_recovery_rotated_pattern_desc">Your pattern has been updated and a new 16-character recovery key was generated. Your previous recovery key is no longer valid—save this new key in a safe place.</string>
 
     <!-- =================================================================== -->
     <!-- 7. Intruder Logs Screen                                             -->

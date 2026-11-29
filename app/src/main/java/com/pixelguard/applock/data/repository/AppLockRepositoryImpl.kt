@@ -132,48 +132,40 @@ class AppLockRepositoryImpl(
         return preferencesDataStore.pinHashFlow.first() != null
     }
 
-    override suspend fun setPin(newPin: String): String = setCredential(LockType.PIN, newPin)
+    override suspend fun setPin(newPin: String) {
+        setCredential(LockType.PIN, newPin)
+    }
 
-    override suspend fun setCredential(lockType: LockType, secret: String): String = withContext(Dispatchers.Default) {
-        when (lockType) {
-            LockType.PIN -> {
-                if (cryptoManager.isWeakPin(secret)) {
-                    throw IllegalArgumentException("Weak or invalid PIN pattern: 6-digit PIN required")
+    override suspend fun setCredential(lockType: LockType, secret: String) {
+        withContext(Dispatchers.Default) {
+            when (lockType) {
+                LockType.PIN -> {
+                    if (cryptoManager.isWeakPin(secret)) {
+                        throw IllegalArgumentException("Weak or invalid PIN pattern: 6-digit PIN required")
+                    }
+                }
+                LockType.PATTERN -> {
+                    if (!cryptoManager.isValidPattern(secret)) {
+                        throw IllegalArgumentException("Invalid unlock pattern: connect at least 4 distinct dots")
+                    }
                 }
             }
-            LockType.PATTERN -> {
-                if (!cryptoManager.isValidPattern(secret)) {
-                    throw IllegalArgumentException("Invalid unlock pattern: connect at least 4 distinct dots")
-                }
+            val credentialSalt = cryptoManager.generateSalt()
+            val credentialHash = cryptoManager.hashPin(secret, credentialSalt)
+            val credentialSaltHex = cryptoManager.byteArrayToHex(credentialSalt)
+
+            val encryptedHash = cryptoManager.encryptString(credentialHash, "pin_hash")
+            val encryptedSalt = cryptoManager.encryptString(credentialSaltHex, "pin_salt")
+
+            withContext(Dispatchers.IO) {
+                preferencesDataStore.saveCredential(
+                    encryptedHash,
+                    encryptedSalt,
+                    lockType
+                )
+                persistSnapshotNow()
             }
         }
-        val credentialSalt = cryptoManager.generateSalt()
-        val credentialHash = cryptoManager.hashPin(secret, credentialSalt)
-        val credentialSaltHex = cryptoManager.byteArrayToHex(credentialSalt)
-
-        val encryptedHash = cryptoManager.encryptString(credentialHash, "pin_hash")
-        val encryptedSalt = cryptoManager.encryptString(credentialSaltHex, "pin_salt")
-
-        val recoveryCode = cryptoManager.generateRecoveryCode()
-        val normRecoveryCode = cryptoManager.normalizeRecoveryCode(recoveryCode)
-        val recoverySalt = cryptoManager.generateSalt()
-        val recoveryHash = cryptoManager.hashPin(normRecoveryCode, recoverySalt)
-        val recoverySaltHex = cryptoManager.byteArrayToHex(recoverySalt)
-
-        val encryptedRecoveryHash = cryptoManager.encryptString(recoveryHash, "recovery_hash")
-        val encryptedRecoverySalt = cryptoManager.encryptString(recoverySaltHex, "recovery_salt")
-
-        withContext(Dispatchers.IO) {
-            preferencesDataStore.saveCredentialWithRecovery(
-                encryptedHash,
-                encryptedSalt,
-                encryptedRecoveryHash,
-                encryptedRecoverySalt,
-                lockType
-            )
-            persistSnapshotNow()
-        }
-        recoveryCode
     }
 
     override suspend fun verifyPinResult(inputPin: String, packageName: String?): VerifyPinResult = withContext(Dispatchers.Default) {
@@ -224,45 +216,6 @@ class AppLockRepositoryImpl(
                 VerifyPinResult.WrongPin(attemptsRemaining = attemptsUntilLockout, attemptsUntilLockout = attemptsUntilLockout)
             }
         }
-    }
-
-    override suspend fun verifyRecoveryCode(code: String): Boolean = withContext(Dispatchers.Default) {
-        val normCode = cryptoManager.normalizeRecoveryCode(code)
-        if (normCode.length != 16) return@withContext false
-
-        val creds = preferencesDataStore.pinCredentialsFlow.first()
-        val rawRecHash = creds.recoveryHash ?: return@withContext false
-        val rawRecSalt = creds.recoverySalt ?: return@withContext false
-
-        val storedRecHash = try {
-            cryptoManager.decryptString(rawRecHash, "recovery_hash")
-        } catch (_: Exception) {
-            return@withContext false
-        }
-
-        val storedRecSaltHex = try {
-            cryptoManager.decryptString(rawRecSalt, "recovery_salt")
-        } catch (_: Exception) {
-            return@withContext false
-        }
-
-        val salt = try {
-            cryptoManager.hexToByteArray(storedRecSaltHex, 16)
-        } catch (_: Exception) {
-            return@withContext false
-        }
-
-        val computedHash = cryptoManager.hashPin(normCode, salt)
-        cryptoManager.verifyHash(computedHash, storedRecHash)
-    }
-
-    override suspend fun resetWithRecoveryCode(code: String): Boolean = withContext(Dispatchers.Default) {
-        if (!verifyRecoveryCode(code)) return@withContext false
-        withContext(Dispatchers.IO) {
-            preferencesDataStore.clearPinAndCredentials()
-            com.pixelguard.applock.domain.usecase.SessionManager.resetFailedAttempts(context.packageName)
-        }
-        true
     }
 
     override suspend fun getInstalledApps(): List<AppItem> = withContext(Dispatchers.IO) {
@@ -567,11 +520,7 @@ class AppLockRepositoryImpl(
         }
     }
 
-    override suspend fun exportEncryptedDiagnostics(recoveryKey: String): File = withContext(Dispatchers.IO) {
-        val creds = preferencesDataStore.pinCredentialsFlow.first()
-        if (creds.recoveryHash != null && !verifyRecoveryCode(recoveryKey)) {
-            throw SecurityException("Recovery key does not match configured recovery key")
-        }
+    override suspend fun exportEncryptedDiagnostics(passphrase: String): File = withContext(Dispatchers.IO) {
         val snapshot = com.pixelguard.applock.data.local.SecuritySnapshotManager.loadSnapshot(context)
         val currentPrefs = preferences.first()
         val hasNotifPerm = com.pixelguard.applock.data.permission.SystemPermissionChecker(context)
@@ -613,7 +562,7 @@ class AppLockRepositoryImpl(
             remainingLockoutSeconds = remainingSec
         )
 
-        val encryptedBytes = exporter.encryptAuditPayload(payload, recoveryKey)
+        val encryptedBytes = exporter.encryptAuditPayload(payload, passphrase)
         val exportDir = File(context.cacheDir, "exports").apply { if (!exists()) mkdirs() }
         val exportFile = File(exportDir, "pixelguard_diagnostic_${System.currentTimeMillis()}.pgdiag")
         exportFile.writeBytes(encryptedBytes)

@@ -244,41 +244,29 @@ class StateMachineTest {
         // Step 1: Missing usage access
         val step1 = OnboardingStep.resolve(
             PermissionStatus(hasUsagePermission = false, hasOverlayPermission = false),
-            isPinConfigured = false,
-            recoveryCode = null
+            isPinConfigured = false
         )
         assertThat(step1).isEqualTo(OnboardingStep.GrantUsageAccess)
 
         // Step 2: Usage granted, missing overlay
         val step2 = OnboardingStep.resolve(
             PermissionStatus(hasUsagePermission = true, hasOverlayPermission = false),
-            isPinConfigured = false,
-            recoveryCode = null
+            isPinConfigured = false
         )
         assertThat(step2).isEqualTo(OnboardingStep.GrantOverlay)
 
         // Step 3: Permissions granted, need PIN
         val step3 = OnboardingStep.resolve(
             PermissionStatus(hasUsagePermission = true, hasOverlayPermission = true),
-            isPinConfigured = false,
-            recoveryCode = null
+            isPinConfigured = false
         )
         assertThat(step3).isEqualTo(OnboardingStep.SetupMasterPin)
 
-        // Step 4: PIN configured, recovery code confirmation dialog
+        // Step 4: Everything complete
         val step4 = OnboardingStep.resolve(
             PermissionStatus(hasUsagePermission = true, hasOverlayPermission = true),
-            isPinConfigured = true,
-            recoveryCode = "ABCD-EFGH-IJKL-MNOP"
+            isPinConfigured = true
         )
-        assertThat(step4).isInstanceOf(OnboardingStep.ConfirmRecoveryCode::class.java)
-
-        // Step 5: Everything complete
-        val step5 = OnboardingStep.resolve(
-            PermissionStatus(hasUsagePermission = true, hasOverlayPermission = true),
-            isPinConfigured = true,
-            recoveryCode = null
-        )
-        assertThat(step5).isEqualTo(OnboardingStep.ReadyToStart)
+        assertThat(step4).isEqualTo(OnboardingStep.ReadyToStart)
     }
 }

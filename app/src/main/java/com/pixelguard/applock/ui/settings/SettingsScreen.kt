@@ -40,7 +40,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -74,7 +73,6 @@ import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedSecureTextField
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedListItem
@@ -131,7 +129,6 @@ fun SettingsScreen(
     }
     var showUnlockMethodSheet by remember { mutableStateOf(false) }
     var changeCredentialTargetType by remember { mutableStateOf<LockType?>(null) }
-    var changedCredentialRecoveryCode by remember { mutableStateOf<Pair<LockType, String>?>(null) }
     var showGracePeriodSheet by remember { mutableStateOf(false) }
     var showScheduleSheet by remember { mutableStateOf(false) }
     var showQuickTilePauseSheet by remember { mutableStateOf(false) }
@@ -746,10 +743,15 @@ fun SettingsScreen(
                             onError = { message ->
                                 Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                             },
-                            onComplete = { newRecoveryCode ->
+                            onComplete = {
+                                val updatedMsg = if (activeTargetType == LockType.PATTERN) {
+                                    "Pattern saved"
+                                } else {
+                                    "Passcode saved"
+                                }
                                 showUnlockMethodSheet = false
                                 changeCredentialTargetType = null
-                                changedCredentialRecoveryCode = activeTargetType to newRecoveryCode
+                                Toast.makeText(context, updatedMsg, Toast.LENGTH_SHORT).show()
                             }
                         )
                     },
@@ -771,17 +773,6 @@ fun SettingsScreen(
                 )
             }
         }
-    }
-
-    changedCredentialRecoveryCode?.let { (savedType, newCode) ->
-        com.pixelguard.applock.ui.common.RecoveryKeyConfirmationDialog(
-            recoveryCode = newCode,
-            description = stringResource(
-                if (savedType == LockType.PATTERN) R.string.settings_recovery_rotated_pattern_desc
-                else R.string.settings_recovery_rotated_desc
-            ),
-            onConfirmed = { changedCredentialRecoveryCode = null }
-        )
     }
 
     // Material 3 Modal Bottom Sheet: Default Lock Frequency
@@ -884,17 +875,17 @@ fun SettingsScreen(
             text = {
                 Column {
                     Text(
-                        text = "Enter your 16-character recovery key to encrypt the diagnostic audit archive. The file is protected with AES-256-GCM so only you can decrypt it offline.",
+                        text = "Create an export passphrase (at least 6 characters) to encrypt the diagnostic audit archive with AES-256-GCM.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(16.dp))
-                    OutlinedTextField(
+                    OutlinedSecureTextField(
                         state = diagnosticRecoveryState,
-                        label = { Text("16-Character Recovery Key") },
-                        placeholder = { Text("XXXX-XXXX-XXXX-XXXX") },
+                        label = { Text("Export Passphrase") },
+                        placeholder = { Text("At least 6 characters") },
+                        textObfuscationMode = TextObfuscationMode.Hidden,
                         shape = MaterialTheme.shapes.medium,
-                        lineLimits = TextFieldLineLimits.SingleLine,
                         isError = diagnosticExportError != null,
                         supportingText = {
                             if (diagnosticExportError != null) {
@@ -911,14 +902,14 @@ fun SettingsScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        val norm = com.pixelguard.applock.data.local.CryptoManager.normalizeRecoveryCode(diagnosticRecoveryInput)
-                        if (norm.length != 16) {
-                            diagnosticExportError = "Valid 16-character recovery key required"
+                        val trimmedPassphrase = diagnosticRecoveryInput.trim()
+                        if (trimmedPassphrase.length < com.pixelguard.applock.data.local.DiagnosticExporter.MIN_EXPORT_PASSPHRASE_LENGTH) {
+                            diagnosticExportError = "Enter an export passphrase of at least 6 characters"
                             return@Button
                         }
                         isExportingDiagnostic = true
                         viewModel.exportDiagnostics(
-                            recoveryKey = diagnosticRecoveryInput,
+                            passphrase = trimmedPassphrase,
                             onError = { errMsg ->
                                 isExportingDiagnostic = false
                                 diagnosticExportError = errMsg
@@ -1010,7 +1001,7 @@ fun UnlockMethodSheetContent(
                     style = MaterialTheme.typography.titleMediumEmphasized
                 )
                 Text(
-                    text = "Switching requires verifying your current lock and resets your recovery key",
+                    text = "Switching requires verifying your current lock",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

@@ -61,12 +61,15 @@ class DiagnosticExporter(
         return root.toString(2)
     }
 
-    fun encryptAuditPayload(payload: String, recoveryKey: String): ByteArray {
-        val normKey = cryptoManager.normalizeRecoveryCode(recoveryKey)
+    fun encryptAuditPayload(payload: String, passphrase: String): ByteArray {
+        val normPassphrase = passphrase.trim()
+        require(normPassphrase.length >= MIN_EXPORT_PASSPHRASE_LENGTH) {
+            "Export passphrase must be at least $MIN_EXPORT_PASSPHRASE_LENGTH characters"
+        }
         val salt = ByteArray(SALT_BYTES).apply { SecureRandom().nextBytes(this) }
         val iv = ByteArray(GCM_IV_BYTES).apply { SecureRandom().nextBytes(this) }
 
-        val key = deriveAesKey(normKey.toCharArray(), salt)
+        val key = deriveAesKey(normPassphrase.toCharArray(), salt)
 
         val cipher = Cipher.getInstance(AES_GCM_NO_PADDING)
         val gcmSpec = GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv)
@@ -82,7 +85,7 @@ class DiagnosticExporter(
         return buffer.array()
     }
 
-    fun decryptAuditPayload(container: ByteArray, recoveryKey: String): String {
+    fun decryptAuditPayload(container: ByteArray, passphrase: String): String {
         val minLength = 1 + SALT_BYTES + GCM_IV_BYTES + (GCM_TAG_LENGTH_BITS / 8)
         if (container.size < minLength) {
             throw IllegalArgumentException("Malformed or truncated diagnostic container")
@@ -103,8 +106,8 @@ class DiagnosticExporter(
         val ciphertext = ByteArray(buffer.remaining())
         buffer.get(ciphertext)
 
-        val normKey = cryptoManager.normalizeRecoveryCode(recoveryKey)
-        val key = deriveAesKey(normKey.toCharArray(), salt)
+        val normPassphrase = passphrase.trim()
+        val key = deriveAesKey(normPassphrase.toCharArray(), salt)
 
         return try {
             val cipher = Cipher.getInstance(AES_GCM_NO_PADDING)
@@ -113,7 +116,7 @@ class DiagnosticExporter(
             val plaintextBytes = cipher.doFinal(ciphertext)
             String(plaintextBytes, Charsets.UTF_8)
         } catch (e: Exception) {
-            throw SecurityException("Authentication failure: recovery key incorrect or payload corrupted", e)
+            throw SecurityException("Authentication failure: export passphrase incorrect or payload corrupted", e)
         }
     }
 
@@ -135,6 +138,7 @@ class DiagnosticExporter(
         private const val PBKDF2_ITERATIONS = 20_000
         private const val KEY_LENGTH_BITS = 256
         private const val AES_GCM_NO_PADDING = "AES/GCM/NoPadding"
+        const val MIN_EXPORT_PASSPHRASE_LENGTH = 6
     }
 }
 

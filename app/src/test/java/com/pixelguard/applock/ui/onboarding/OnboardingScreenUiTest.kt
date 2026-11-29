@@ -195,7 +195,7 @@ class OnboardingScreenUiTest {
     }
 
     @Test
-    fun pinMatch_showsRecoveryKeyDialogAndCompletesOnConfirmation() {
+    fun pinMatch_savesPinAndCompletesWithoutRecoveryDialog() {
         var onCompleteCalled = false
         viewModel.setPermissionStatusForTest(
             PermissionStatus(
@@ -221,14 +221,7 @@ class OnboardingScreenUiTest {
         composeTestRule.onNodeWithText("Save Passcode & Finish").performScrollTo().performClick()
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
-        // Assert Recovery Key Dialog is visible
-        composeTestRule.onNodeWithText("Save Master Recovery Key").assertExists()
-        composeTestRule.onNodeWithText("Copy Recovery Key").assertExists()
-
-        // Confirm having saved key
-        composeTestRule.onNodeWithText("I Have Saved My Recovery Key").performClick()
-        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
-
+        composeTestRule.onNodeWithText("Save Master Recovery Key").assertDoesNotExist()
         assertThat(fakeRepository.storedPin).isEqualTo("839201")
         assertThat(onCompleteCalled).isTrue()
     }
@@ -389,9 +382,7 @@ class OnboardingScreenUiTest {
 
         assertThat(viewModel.preferences.value.lockType).isEqualTo(LockType.PATTERN)
         assertThat(fakeRepository.storedPin).isEqualTo("0125")
-
-        composeTestRule.onNodeWithText("Save Master Recovery Key").assertExists()
-        composeTestRule.onNodeWithText("I Have Saved My Recovery Key").performClick()
+        composeTestRule.onNodeWithText("Save Master Recovery Key").assertDoesNotExist()
         assertThat(onCompleteCalled).isTrue()
     }
 

@@ -69,28 +69,32 @@ class DiagnosticExporterTest {
     }
 
     @Test
-    fun `exportEncryptedAudit encrypts payload and can be decrypted with recovery key`() {
+    fun `exportEncryptedAudit encrypts payload and can be decrypted with export passphrase`() {
         val rawPayload = "{\"testKey\":\"sanitizedValue\"}"
-        val recoveryKey = "ABCD-EFGH-JKLM-NPQR"
+        val passphrase = "StrongExportPassphrase123"
 
-        val encryptedContainer = exporter.encryptAuditPayload(rawPayload, recoveryKey)
+        val encryptedContainer = exporter.encryptAuditPayload(rawPayload, passphrase)
 
         assertThat(encryptedContainer).isNotEmpty()
         assertThat(encryptedContainer).isNotEqualTo(rawPayload.toByteArray(Charsets.UTF_8))
 
-        // Decrypt using the same recovery key
-        val decryptedStr = exporter.decryptAuditPayload(encryptedContainer, recoveryKey)
+        val decryptedStr = exporter.decryptAuditPayload(encryptedContainer, passphrase)
         assertThat(decryptedStr).isEqualTo(rawPayload)
     }
 
     @Test(expected = SecurityException::class)
-    fun `decryptAuditPayload throws SecurityException on wrong recovery key`() {
+    fun `decryptAuditPayload throws SecurityException on wrong export passphrase`() {
         val rawPayload = "{\"testKey\":\"sanitizedValue\"}"
-        val validKey = "ABCD-EFGH-JKLM-NPQR"
-        val wrongKey = "ZZZZ-YYYY-XXXX-WWWW"
+        val validPassphrase = "StrongExportPassphrase123"
+        val wrongPassphrase = "WrongPassphrase456"
 
-        val encryptedContainer = exporter.encryptAuditPayload(rawPayload, validKey)
-        exporter.decryptAuditPayload(encryptedContainer, wrongKey)
+        val encryptedContainer = exporter.encryptAuditPayload(rawPayload, validPassphrase)
+        exporter.decryptAuditPayload(encryptedContainer, wrongPassphrase)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `encryptAuditPayload rejects passphrase shorter than 6 characters`() {
+        exporter.encryptAuditPayload("{\"testKey\":\"val\"}", "12345")
     }
 }
 

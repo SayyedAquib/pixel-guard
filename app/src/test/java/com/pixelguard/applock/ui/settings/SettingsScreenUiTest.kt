@@ -357,4 +357,20 @@ class SettingsScreenUiTest {
 
         assertThat(savedPattern).isEqualTo("0125")
     }
+
+    @Test
+    fun diagnosticExportDialog_promptsForPassphraseWithoutRecoveryKey() {
+        composeTestRule.setContent {
+            PixelAppLockTheme {
+                SettingsScreen(
+                    viewModel = viewModel,
+                    onNavigateBack = {}
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Export Diagnostic Audit").performScrollTo().performClick()
+        composeTestRule.onNodeWithText("Export Passphrase").assertExists()
+        composeTestRule.onNodeWithText("16-Character Recovery Key").assertDoesNotExist()
+    }
 }

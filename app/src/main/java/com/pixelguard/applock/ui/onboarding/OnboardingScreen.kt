@@ -1,7 +1,6 @@
 package com.pixelguard.applock.ui.onboarding
 
 import android.Manifest
-import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -79,14 +78,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.launch
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -136,8 +132,6 @@ fun OnboardingScreen(
         viewModel.checkPermissions(context)
         openNotificationListenerSettings(context)
     }
-
-    var generatedRecoveryCode by remember { mutableStateOf<String?>(null) }
 
     // Auto-scroll down to ensure Step 2 PIN fields remain fully visible above the keyboard
     LaunchedEffect(isKeyboardOpen) {
@@ -474,9 +468,7 @@ fun OnboardingScreen(
                                     viewModel.setMasterPin(
                                         pin = newPin,
                                         onError = { err -> pinError = err },
-                                        onComplete = { recoveryCode ->
-                                            generatedRecoveryCode = recoveryCode
-                                        }
+                                        onComplete = { onComplete() }
                                     )
                                 }
                             }
@@ -628,9 +620,7 @@ fun OnboardingScreen(
                                         lockType = LockType.PATTERN,
                                         secret = finalPattern,
                                         onError = { err -> patternError = err },
-                                        onComplete = { recoveryCode ->
-                                            generatedRecoveryCode = recoveryCode
-                                        }
+                                        onComplete = { onComplete() }
                                     )
                                 },
                                 modifier = Modifier
@@ -650,13 +640,12 @@ fun OnboardingScreen(
             } else {
                 Spacer(modifier = Modifier.height(28.dp))
 
-                val currentStep = OnboardingStep.resolve(permissionStatus, isPinConfigured, generatedRecoveryCode)
+                val currentStep = OnboardingStep.resolve(permissionStatus, isPinConfigured)
                 val buttonText = when (currentStep) {
                     is OnboardingStep.ReadyToStart -> "Get Started"
                     is OnboardingStep.GrantUsageAccess -> "Turn On App Detection"
                     is OnboardingStep.GrantOverlay -> "Enable Display Over Other Apps"
-                    is OnboardingStep.SetupMasterPin,
-                    is OnboardingStep.ConfirmRecoveryCode -> "Get Started"
+                    is OnboardingStep.SetupMasterPin -> "Get Started"
                 }
 
                 Button(
@@ -665,8 +654,7 @@ fun OnboardingScreen(
                             is OnboardingStep.ReadyToStart -> onComplete()
                             is OnboardingStep.GrantUsageAccess -> openUsageAccessSettings(context)
                             is OnboardingStep.GrantOverlay -> openOverlaySettings(context)
-                            is OnboardingStep.SetupMasterPin,
-                            is OnboardingStep.ConfirmRecoveryCode -> onComplete()
+                            is OnboardingStep.SetupMasterPin -> onComplete()
                         }
                     },
                     modifier = Modifier
@@ -684,16 +672,6 @@ fun OnboardingScreen(
 
             Spacer(modifier = Modifier.height(20.dp))
         }
-    }
-
-    generatedRecoveryCode?.let { recoveryCode ->
-        com.pixelguard.applock.ui.common.RecoveryKeyConfirmationDialog(
-            recoveryCode = recoveryCode,
-            onConfirmed = {
-                generatedRecoveryCode = null
-                onComplete()
-            }
-        )
     }
 }
 

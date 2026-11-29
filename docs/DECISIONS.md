@@ -2149,3 +2149,25 @@ While `LockType.PATTERN` and `KEY_LOCK_TYPE` were stubbed in `LockPreferences` a
 ### Consequences
 - **238 / 238** unit & Robolectric Compose UI tests pass across **19** suites (`0` failures, `0` skipped), `lintDebug` passes with **0 errors**, and signed release `app-release.apk` (**5.76 MB** / `6,040,400` bytes) compiles cleanly.
 - Zero duplicate credential hashes remain on disk when switching between Passcode and Pattern.
+
+---
+
+## ADR 071: Removal of Master Recovery Key Feature & Passphrase-Encrypted Diagnostics
+### Date
+2026-11-29
+### Status
+Accepted
+### Context
+Following on-device testing, the user explicitly requested removing the 16-character Master Recovery Key feature across onboarding, passcode/pattern changes, and diagnostic exports because the confirmation popups added friction without a lock-screen reset flow.
+
+### Decision
+1. **Remove Master Recovery Key Generation, Persistence & Popups**:
+   - Deleted [`RecoveryKeyDialog.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com/pixelguard/applock/ui/common/RecoveryKeyDialog.kt) and removed `OnboardingStep.ConfirmRecoveryCode`.
+   - Removed `generateRecoveryCode()`, `normalizeRecoveryCode()`, `RECOVERY_CHARS` from [`CryptoManager.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com/pixelguard/applock/data/local/CryptoManager.kt), `verifyRecoveryCode()`/`resetWithRecoveryCode()` from [`AppLockRepository`](file:///a:/Development/pixel-guard/app/src/main/java/com/pixelguard/applock/data/repository/AppLockRepository.kt), and recovery hash/salt storage in [`PreferencesDataStore.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com/pixelguard/applock/data/local/PreferencesDataStore.kt) (`saveCredential` actively clears any legacy `recovery_code_hash`/`recovery_code_salt` keys).
+   - Simplified [`OnboardingScreen.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com/pixelguard/applock/ui/onboarding/OnboardingScreen.kt) and [`SettingsScreen.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com/pixelguard/applock/ui/settings/SettingsScreen.kt) so saving or switching Passcode/Pattern finishes directly without modal interruptions.
+2. **User-Chosen Export Passphrase (`DiagnosticExporter`)**:
+   - Updated [`DiagnosticExporter.kt`](file:///a:/Development/pixel-guard/app/src/main/java/com/pixelguard/applock/data/local/DiagnosticExporter.kt) and the **Export Diagnostic Audit** modal in `SettingsScreen` to accept a user-chosen export passphrase (`MIN_EXPORT_PASSPHRASE_LENGTH = 6`) via `OutlinedSecureTextField`, preserving PBKDF2 + AES-256-GCM `.pgdiag` encryption without stored recovery hashes.
+
+### Consequences
+- Cleaner, faster onboarding and Settings credential updates with zero recovery-key popup friction.
+- **236 / 236** unit & Robolectric UI tests pass across **19** suites (`0` failures, `0` skipped), `lintDebug` passes with **0 errors**, and signed release `app-release.apk` (**5.76 MB** / `6,036,580` bytes) installed and launched (`MainActivity` PID `11316`) cleanly on Pixel 9 (`53201VDAQ00067`).

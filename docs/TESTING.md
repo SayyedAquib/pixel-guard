@@ -16,9 +16,9 @@ Pixel Guard enforces a pragmatic, high-assurance testing strategy. Because it is
   - `io.mockk:mockk:1.13.13`: Kotlin-first mocking for Android platform components and context services.
 - **Device Hardware Testing**: Android Debug Bridge (ADB) via PowerShell on Google Pixel 9 (Android 17, 120Hz display).
 
-## Test Suite Structure (238 Total Tests across 19 Suites, 100% Passing)
+## Test Suite Structure (236 Total Tests across 19 Suites, 100% Passing)
 
-### 1. Presentation & Compose UI Tests (73 tests)
+### 1. Presentation & Compose UI Tests (74 tests)
 All UI tests run via Compose UI Rule + Robolectric on the JVM with exact Pixel 9 display metrics:
 - **`MainScreenUiTest`** (20 tests):
   - TopAppBar header, Titan M2 armor branding, and Intruder selfie count badge.
@@ -57,13 +57,12 @@ All UI tests run via Compose UI Rule + Robolectric on the JVM with exact Pixel 9
   - Submit button disabled state until both passcode fields have 6 digits.
   - Passcode mismatch validation ("Passcodes do not match").
   - Weak PIN rejection ("Passcode is too simple. Avoid repetitive or sequential digits.").
-  - Successful Master Passcode setup, DataStore persistence, and 16-character recovery key modal presentation.
-  - Recovery key modal dialog displaying formatted `XXXX-XXXX-XXXX-XXXX`, copy button, and completion on confirmation.
+  - Successful Master Passcode setup and DataStore persistence completing onboarding without recovery popups.
   - Optional Notification Privacy Shield "Later" skip button behavior.
   - Notification permission launcher trigger for Android 13+ `POST_NOTIFICATIONS`.
   - Bottom action button enabled state and soft keyboard `imePadding` / Step 2 visibility.
-  - Step 2 Passcode/Pattern toggle, 2-step `PatternLockGrid` draw → confirm → save → Recovery Key confirmation, mismatch error, and `"Redraw"` reset.
-- **`SettingsScreenUiTest`** (13 tests):
+  - Step 2 Passcode/Pattern toggle, 2-step `PatternLockGrid` draw → confirm → save completing onboarding, mismatch error, and `"Redraw"` reset.
+- **`SettingsScreenUiTest`** (14 tests):
   - Screen title, Hardware-backed Titan M2 badge, and Biometrics toggle.
   - Dynamic Security Status Hero banner ("Hardware Armor Active").
   - Security Vulnerability Attention banner when settings protection or recents masking is disabled.
@@ -74,7 +73,7 @@ All UI tests run via Compose UI Rule + Robolectric on the JVM with exact Pixel 9
   - ScheduleSheetContent configuration of Night Lockdown hours (e.g. 10:00 PM – 6:00 AM).
   - QuickTilePauseSheetContent selection of quick settings pause duration (e.g. 30 minutes).
   - SecurityPrivacyFaqCard accordion rendering, header, badge, questions, initial collapsed state, expand click revealing answer, and collapse click hiding answer.
-  - Pattern mode card labels (`"Sign-In & Pattern"`, `"Change Pattern"`, contextual `"Hide Pattern Path"` swap removing `"Scramble Keypad"`), `Unlock Method` sheet switching into `"Switch to Pattern"`, and `ChangeCredentialSheetContent` pattern creation.
+  - Pattern mode card labels (`"Sign-In & Pattern"`, `"Change Pattern"`, contextual `"Hide Pattern Path"` swap removing `"Scramble Keypad"`), `Unlock Method` sheet switching into `"Switch to Pattern"`, `ChangeCredentialSheetContent` pattern creation, and Export Diagnostic Audit passphrase dialog verification.
 - **`IntruderLogsScreenUiTest`** (6 tests):
   - "No Break-In Attempts" empty state card when zero logs exist.
   - Intruder record card rendering (attempted app name, timestamp, failure count).
@@ -88,28 +87,25 @@ All UI tests run via Compose UI Rule + Robolectric on the JVM with exact Pixel 9
   - Mathematical relative luminance contrast ratio verification on alerts and buttons.
   - Legible rendering checks across `MainScreen`, `SettingsScreen`, and `OnboardingScreen` in both light and dark modes under `MaterialExpressiveTheme`.
 
-### 2. Unit, Domain, Repository & Service Tests (165 tests)
-Unit and service tests validate cryptography (`CryptoManagerTest`: 25), pattern geometry (`PatternUtilsTest`: 4), diagnostics (`DiagnosticExporterTest`: 3), preferences (`LockPreferencesTest`: 12), repository (`AppLockRepositoryTest`: 14), explicit state machines (`StateMachineTest`: 15), session/rate-limit math (`SessionManagerTest`: 31), foreground detection (`AppLockForegroundServiceTest`: 13; `AppUsageDetectorTest`: 5), notification shielding (`NotificationShieldServiceTest`: 1), boot recovery (`BootReceiverTest`: 4), camera cooldown/orientation (`SilentCameraCaptureTest`: 10), and ViewModel UDF (`MainViewModelTest`: 26):
-- **`CryptoManagerTest`** (25 tests):
+### 2. Unit, Domain, Repository & Service Tests (162 tests)
+Unit and service tests validate cryptography (`CryptoManagerTest`: 23), pattern geometry (`PatternUtilsTest`: 4), diagnostics (`DiagnosticExporterTest`: 4), preferences (`LockPreferencesTest`: 12), repository (`AppLockRepositoryTest`: 12), explicit state machines (`StateMachineTest`: 15), session/rate-limit math (`SessionManagerTest`: 31), foreground detection (`AppLockForegroundServiceTest`: 13; `AppUsageDetectorTest`: 5), notification shielding (`NotificationShieldServiceTest`: 1), boot recovery (`BootReceiverTest`: 4), camera cooldown/orientation (`SilentCameraCaptureTest`: 10), and ViewModel UDF (`MainViewModelTest`: 26):
+- **`CryptoManagerTest`** (23 tests):
   - PBKDF2/SHA-256 (200k iterations) hashing and constant-time verification.
   - Strict `Locale.ROOT` byte-array-to-hex and hex-to-byte-array transformations (H-2).
   - Weak-PIN detection rejecting repeating digits ("000000", "111111"), sequential digits ("123456", "654321"), repeating 2/3-digit sequences, and common blocklist PINs (H-1).
-  - 16-character unambiguous base32 recovery key generation and normalization (H-3).
-  - Authenticated storage envelope encryption and decryption with Associated Authenticated Data (AAD: `pin_hash`, `pin_salt`, `recovery_hash`, `recovery_salt`) (M-10).
+  - Authenticated storage envelope encryption and decryption with Associated Authenticated Data (AAD: `pin_hash`, `pin_salt`) (M-10).
   - AES-256-GCM binary container encryption/decryption round-trip (`encryptToFileBytes`, `decryptFromFileBytes`).
   - Strict tamper rejection, corrupted IV rejection, and missing key SecurityException validation.
-- **`DiagnosticExporterTest`** (5 tests):
+- **`DiagnosticExporterTest`** (4 tests):
   - Sanitized diagnostic payload generation: verifies all values are non-empty and contains zero package names, credentials, salts, or hashes.
   - PBKDF2 + AES-256-GCM containerized encryption format (`PGDIAG01`) with salt and IV headers.
-  - Authenticated round-trip decryption using the user's 16-character recovery key.
-  - Recovery key formatting tolerance: verifies decryption succeeds regardless of hyphens, lowercase letters, or whitespace.
-  - Decryption rejection and data integrity: verifies tampered ciphertext or wrong recovery keys are rejected with `IllegalArgumentException`.
-- **`AppLockRepositoryTest`** (9 tests):
-  - 6-digit PIN persistence returning formatted 16-character recovery key.
-  - Single-snapshot atomic reads for PIN verification preventing TOCTOU race conditions (M-2).
+  - Authenticated round-trip decryption using the user-chosen export passphrase (min 6 characters).
+  - Decryption rejection and short-passphrase rejection (`SecurityException` on wrong passphrase, `IllegalArgumentException` on `< 6` chars).
+- **`AppLockRepositoryTest`** (12 tests):
+  - 6-digit PIN and 3×3 Pattern persistence with atomic credential + `LockType` updates and snapshot synchronization.
+  - Single-snapshot atomic reads for credential verification preventing TOCTOU race conditions (M-2).
   - Fail-closed handling and `VerifyPinResult.Unrecoverable` return on corrupted ciphertext.
   - Rate-limited verification returning attempts remaining and progressive lockout countdowns (H-1).
-  - Recovery key validation and offline credential reset (`resetWithRecoveryCode`).
 - **`SessionManagerTest`** (28 tests):
   - Progressive rate-limiting lockout penalties (30s, 60s, 300s, 900s).
   - Clock tampering defense (`syncPersistedLockout`): clamps forward clock jumps to 300s max penalty and preserves remaining duration on backward roll (M-11).
@@ -210,7 +206,7 @@ To maintain an instant developer feedback loop, Pixel Guard provides two testing
 | Command | Profile | Scope | Typical Test Time |
 | :--- | :--- | :--- | :--- |
 | `.\gradlew.bat testFast` | **Fast Unit Mode** | Runs pure unit, domain, repository, service, and ViewModel tests (116 tests). Automatically excludes heavyweight Compose UI tests. | **~15s** (parallelized) |
-| `.\gradlew.bat testDebugUnitTest` | **Full Assurance Suite** | Runs all **220** unit and Robolectric Compose UI tests across **18** suites (screens, services, crypto providers, state machines, and dual themes). | **~2m** (parallelized) |
+| `.\gradlew.bat testDebugUnitTest` | **Full Assurance Suite** | Runs all **236** unit and Robolectric Compose UI tests across **19** suites (screens, services, crypto providers, state machines, and dual themes). | **~2m** (parallelized) |
 | `.\gradlew.bat lintDebug` | **Static & Compose Lint** | Runs Android & Jetpack Compose `1.13.0` lint verification (must finish with 0 errors). | **~1m 50s** |
 | `.\gradlew.bat testDebugUnitTest --tests "ClassName"` | **Targeted Class** | Runs a single test class (e.g. `SessionManagerTest`, `CryptoManagerTest`). | **<3s** |
 

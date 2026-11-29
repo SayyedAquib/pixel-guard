@@ -21,9 +21,7 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 
 data class PinCredentials(
     val pinHash: String?,
-    val pinSalt: String?,
-    val recoveryHash: String?,
-    val recoverySalt: String?
+    val pinSalt: String?
 )
 
 class PreferencesDataStore(private val context: Context) {
@@ -40,50 +38,24 @@ class PreferencesDataStore(private val context: Context) {
         preferences[KEY_PIN_SALT]
     }
 
-    val recoveryCodeHashFlow: Flow<String?> = context.dataStore.data.map { preferences ->
-        preferences[KEY_RECOVERY_CODE_HASH]
-    }
-
-    val recoveryCodeSaltFlow: Flow<String?> = context.dataStore.data.map { preferences ->
-        preferences[KEY_RECOVERY_CODE_SALT]
-    }
-
     val pinCredentialsFlow: Flow<PinCredentials> = context.dataStore.data.map { preferences ->
         PinCredentials(
             pinHash = preferences[KEY_PIN_HASH],
-            pinSalt = preferences[KEY_PIN_SALT],
-            recoveryHash = preferences[KEY_RECOVERY_CODE_HASH],
-            recoverySalt = preferences[KEY_RECOVERY_CODE_SALT]
+            pinSalt = preferences[KEY_PIN_SALT]
         )
     }
 
-    suspend fun savePinWithRecovery(
-        pinHash: String,
-        pinSalt: String,
-        recoveryHash: String,
-        recoverySalt: String
-    ) {
-        context.dataStore.edit { preferences ->
-            preferences[KEY_PIN_HASH] = pinHash
-            preferences[KEY_PIN_SALT] = pinSalt
-            preferences[KEY_RECOVERY_CODE_HASH] = recoveryHash
-            preferences[KEY_RECOVERY_CODE_SALT] = recoverySalt
-        }
-    }
-
-    suspend fun saveCredentialWithRecovery(
+    suspend fun saveCredential(
         credentialHash: String,
         credentialSalt: String,
-        recoveryHash: String,
-        recoverySalt: String,
         lockType: LockType
     ) {
         context.dataStore.edit { preferences ->
             preferences[KEY_PIN_HASH] = credentialHash
             preferences[KEY_PIN_SALT] = credentialSalt
-            preferences[KEY_RECOVERY_CODE_HASH] = recoveryHash
-            preferences[KEY_RECOVERY_CODE_SALT] = recoverySalt
             preferences[KEY_LOCK_TYPE] = lockType.name
+            preferences.remove(KEY_RECOVERY_CODE_HASH)
+            preferences.remove(KEY_RECOVERY_CODE_SALT)
         }
     }
 

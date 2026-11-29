@@ -556,7 +556,7 @@ class MainViewModelTest {
     @Test
     fun setMasterPin_whenRepositoryThrows_invokesOnErrorWithoutCrashing() = runTest {
         val throwingRepo = object : com.pixelguard.applock.data.repository.AppLockRepository by fakeRepository {
-            override suspend fun setPin(newPin: String): String {
+            override suspend fun setPin(newPin: String) {
                 throw IllegalArgumentException("Weak or invalid PIN")
             }
         }
@@ -587,15 +587,15 @@ class MainViewModelTest {
 
     @Test
     fun setMasterCredential_pattern_updatesLockTypeAndCredential() = runTest {
-        var recovery: String? = null
+        var completed = false
         viewModel.setMasterCredential(
             com.pixelguard.applock.data.model.LockType.PATTERN,
             "01478",
-            onComplete = { recovery = it }
+            onComplete = { completed = true }
         )
         advanceUntilIdle()
 
-        assertThat(recovery).isEqualTo("ABCD-EFGH-JKLM-NPQR")
+        assertThat(completed).isTrue()
         assertThat(viewModel.preferences.value.lockType)
             .isEqualTo(com.pixelguard.applock.data.model.LockType.PATTERN)
         assertThat(viewModel.verifyPin("01478")).isTrue()

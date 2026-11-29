@@ -137,10 +137,6 @@ class CryptoManager {
 
     fun isValidPattern(pattern: String): Boolean = Companion.isValidPattern(pattern)
 
-    fun generateRecoveryCode(): String = Companion.generateRecoveryCode()
-
-    fun normalizeRecoveryCode(raw: String): String = Companion.normalizeRecoveryCode(raw)
-
     fun hashPin(pin: String, salt: ByteArray): String {
         val chars = pin.toCharArray()
         return hashPin(chars, salt)
@@ -271,7 +267,6 @@ class CryptoManager {
         private const val PBKDF2_ITERATIONS = 200_000
         private const val PBKDF2_KEY_LENGTH_BITS = 256
         private const val SALT_LENGTH_BYTES = 16
-        private const val RECOVERY_CHARS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
 
         /**
          * Detects weak or trivial PIN combinations (H-1).
@@ -305,29 +300,5 @@ class CryptoManager {
 
         fun isValidPattern(pattern: String): Boolean =
             com.pixelguard.applock.domain.usecase.PatternUtils.isValidPattern(pattern)
-
-        /**
-         * Generates a 16-character alphanumeric recovery key grouped in 4 blocks (H-3):
-         * e.g. "ABCD-EFGH-JKLM-NPQR" using an unambiguous character set (no 0, 1, I, O).
-         */
-        fun generateRecoveryCode(): String {
-            val random = java.security.SecureRandom()
-            val sb = StringBuilder(19)
-            for (i in 0 until 16) {
-                if (i > 0 && i % 4 == 0) sb.append('-')
-                val index = random.nextInt(RECOVERY_CHARS.length)
-                sb.append(RECOVERY_CHARS[index])
-            }
-            return sb.toString()
-        }
-
-        /**
-         * Normalizes a recovery code by stripping dashes, spaces, and converting to uppercase (H-3).
-         */
-        fun normalizeRecoveryCode(raw: String): String {
-            return raw.replace("-", "")
-                .replace(" ", "")
-                .uppercase(java.util.Locale.ROOT)
-        }
     }
 }

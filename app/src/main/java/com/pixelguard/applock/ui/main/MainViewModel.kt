@@ -283,12 +283,12 @@ class MainViewModel @JvmOverloads constructor(
     fun setMasterPin(
         pin: String,
         onError: (String) -> Unit = {},
-        onComplete: (String) -> Unit = { _ -> }
+        onComplete: () -> Unit = {}
     ) {
         viewModelScope.launch {
             try {
-                val recoveryCode = repository.setPin(pin)
-                onComplete(recoveryCode)
+                repository.setPin(pin)
+                onComplete()
             } catch (e: IllegalArgumentException) {
                 onError(e.message ?: "Invalid passcode")
             } catch (e: Exception) {
@@ -301,12 +301,12 @@ class MainViewModel @JvmOverloads constructor(
         lockType: LockType,
         secret: String,
         onError: (String) -> Unit = {},
-        onComplete: (String) -> Unit = { _ -> }
+        onComplete: () -> Unit = {}
     ) {
         viewModelScope.launch {
             try {
-                val recoveryCode = repository.setCredential(lockType, secret)
-                onComplete(recoveryCode)
+                repository.setCredential(lockType, secret)
+                onComplete()
             } catch (e: IllegalArgumentException) {
                 onError(
                     e.message ?: if (lockType == LockType.PATTERN) "Invalid pattern" else "Invalid passcode"
@@ -364,13 +364,13 @@ class MainViewModel @JvmOverloads constructor(
     }
 
     fun exportDiagnostics(
-        recoveryKey: String,
+        passphrase: String,
         onError: (String) -> Unit = {},
         onResult: (java.io.File) -> Unit
     ) {
         viewModelScope.launch {
             try {
-                val file = repository.exportEncryptedDiagnostics(recoveryKey)
+                val file = repository.exportEncryptedDiagnostics(passphrase)
                 onResult(file)
             } catch (e: Exception) {
                 onError(e.message ?: "Failed to export diagnostics")

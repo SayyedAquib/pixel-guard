@@ -149,28 +149,6 @@ class CryptoManagerTest {
     }
 
     @Test
-    fun generateRecoveryCode_producesFormatted16CharBase32Code() {
-        val code1 = cryptoManager.generateRecoveryCode()
-        val code2 = cryptoManager.generateRecoveryCode()
-
-        assertNotNull(code1)
-        assertNotNull(code2)
-        assertNotEquals(code1, code2)
-        // Format: XXXX-XXXX-XXXX-XXXX (19 chars with dashes)
-        assertEquals(19, code1.length)
-        val normalized = cryptoManager.normalizeRecoveryCode(code1)
-        assertEquals(16, normalized.length)
-        assertTrue(normalized.all { it in "23456789ABCDEFGHJKLMNPQRSTUVWXYZ" })
-    }
-
-    @Test
-    fun normalizeRecoveryCode_handlesDashesSpacesAndCase() {
-        val raw = " ab34 - cd56 - EF78 - 9012 "
-        val normalized = cryptoManager.normalizeRecoveryCode(raw)
-        assertEquals("AB34CD56EF789012", normalized)
-    }
-
-    @Test
     fun encryptAndDecryptData_withTestSecretKey_roundtripsCorrectly() {
         val keyGen = javax.crypto.KeyGenerator.getInstance("AES")
         keyGen.init(256)

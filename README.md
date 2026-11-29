@@ -17,7 +17,7 @@
 ### ⚡ Performance & Core Protection
 - **⚡ Banking-Safe App Interception**: Intercepts foreground app launches via `UsageStatsManager` (`PACKAGE_USAGE_STATS`) with adaptive 200ms background polling and screen-off suspension, permanently immunizing against Google Pay, PhonePe, and UPI fraud flags.
 - **👆 Zero-Tap Pixel 9 Biometrics**: Automatically engages the Pixel 9's ultrasonic fingerprint sensor and Class 3 Face Unlock on launch via `BiometricPrompt.BIOMETRIC_STRONG`, backed by Titan M2 hardware crypto.
-- **🔑 6-Digit Master Passcode & 16-Character Offline Recovery Key**: Custom 6-digit Master Passcode salted and stretched with PBKDF2/SHA-256 (200,000 iterations). Enforces entropy checking (`CryptoManager.isWeakPin`) rejecting sequential/repetitive patterns, accompanied by an unambiguous 16-character offline recovery key for fail-safe credential resets without data loss.
+- **🔑 Switchable 6-Digit Master Passcode & 3×3 Pattern Lock**: Supports either a 6-digit Master Passcode (`CryptoManager.isWeakPin` entropy check) or a 3×3 Pattern (4–9 dots with optional stealth path hiding), salted and stretched with PBKDF2/SHA-256 (200,000 iterations) and hardware-encrypted with AndroidKeyStore AES-256-GCM.
 - **🏎️ Locked 120Hz LTPO Smoothness**: App icons pre-rasterized to 120x120 on `Dispatchers.IO`, Compose `@Immutable` stability contracts, and zero dropped frames (<8.33ms budget) during fast dashboard scrolling.
 - **🪶 Ultra-Lean 3.3 MB Footprint**: Aggressive Google R8 tree-shaking and resource shrinking, achieving a 95% size reduction over unminified builds (DEX compressed to a single 2.47MB payload).
 
@@ -34,7 +34,7 @@
 - **🕵️ Silent Intruder Selfie**: Headless Camera2 front-camera capture triggered after failed PIN attempts, stored securely with hardware AES-256-GCM encryption in private sandboxed storage (`context.filesDir/intruders`).
 - **🎭 Fake Crash Decoy Mode**: Authentic *"Unfortunately, [App] keeps stopping"* system dialog to deter snooping. Long-press the icon or title to reveal the actual PIN pad.
 - **🔔 Notification Privacy Shield**: Non-destructive notification masking intercepting incoming notifications from locked apps and masking sensitive preview text in the notification shade and lock screen.
-- **📦 Encrypted Diagnostic Audit Export**: Export an encrypted, sanitized diagnostic audit container (`.pgdiag`) encrypted via PBKDF2 + AES-256-GCM keyed to the user's recovery key for zero-leak troubleshooting.
+- **📦 Encrypted Diagnostic Audit Export**: Export an encrypted, sanitized diagnostic audit container (`.pgdiag`) encrypted via PBKDF2 + AES-256-GCM with a user-chosen export passphrase for zero-leak troubleshooting.
 - **🌐 Full UI Internationalization (i18n)**: 100% of user-facing UI text, dialogs, button labels, badge strings, and content descriptions externalized into domain-prefixed XML keys in `res/values/strings.xml`.
 - **🏷️ Contextual Category Batch Controls**: 1-tap **[Lock All]** and **[Unlock All]** actions for Financial, Social, Sensitive, and System app bundles.
 - **🔒 Settings & Uninstaller Protection**: Locks access to Android Settings and the Package Installer to prevent unauthorized force-stops or app uninstallation.
